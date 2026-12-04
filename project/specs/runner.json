@@ -1,0 +1,11 @@
+{
+  "test_command": [
+    "python3",
+    "project/specs/run-tests.py"
+  ],
+  "test_env": {
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+  },
+  "integration_paths": "`src/ForceSignal.Web/src/components/ground/DirtsideAssaultPanel.tsx` and `src/ForceSignal.Web/src/components/ground/DirtsideAssaultFocus.test.tsx` only. Never edit .NET code, package files, or the existing tests"
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import * as api from '../../lib/dirtsideApi.ts';
 import type { DirtsideValidityInput } from '../../lib/dirtsideApi.ts';
 import { wholeNumberFrom } from '../../lib/format.ts';
@@ -32,6 +32,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
   run: Run;
 }) {
   const assault = snapshot.assault ?? null;
+  const stageKey = assault ? assault.stage : 'none';
+  const panelRef = useRef<HTMLDivElement>(null);
+  const shownStage = useRef(stageKey);
   const enemies = snapshot.units.filter((unit) => unit.side !== activating.side);
 
   const [launch, setLaunch] = useState({
@@ -50,6 +53,18 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
   const [aftermath, setAftermath] = useState({ light: 1, heavy: 2 });
   const [followThreat, setFollowThreat] = useState(1);
 
+  useLayoutEffect(() => {
+    if (shownStage.current === stageKey) {
+      return;
+    }
+    shownStage.current = stageKey;
+    const active = document.activeElement;
+    // The stage change removes the focused button, so the next Tab would restart at the top of the page.
+    if (active === null || active === document.body) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [stageKey]);
+
   if (!assault) {
     const target = enemies.find((unit) => unit.id === launch.targetUnitId) ?? enemies[0] ?? null;
     const canGo = activating.elements.filter(
@@ -58,7 +73,7 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
     const going = launch.elementIds.filter((id) => canGo.some((element) => element.id === id));
 
     return (
-      <div className="card-module" aria-label="Close assault">
+      <div ref={panelRef} tabIndex={-1} className="card-module" aria-label="Close assault">
         <span className="label module-title">Close assault</span>
         <Explain topic="an assault">
           Every element you send spends its combat action whether or not the troops go. The threat
@@ -127,7 +142,7 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
   const holding = stand.elementIds.filter((id) => canStand.some((element) => element.id === id));
 
   return (
-    <div className="card-module" aria-label="Close assault">
+    <div ref={panelRef} tabIndex={-1} className="card-module" aria-label="Close assault">
       <span className="label module-title">Close assault</span>
       {/* The round counter and who is still standing change after every round without the player
           moving focus, so they are announced rather than left for a reader to rediscover. */}
