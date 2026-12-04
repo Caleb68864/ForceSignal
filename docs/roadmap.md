@@ -1964,7 +1964,7 @@ mostly closed. Each item below has one of three outcomes.
 | F15 the two `/status` literals contradict `/ready` | **still open — fixed by removal** | `bd91b3c`, together with the separate F15 removal row. |
 | F16 unused `configuration` from the forbidden source | **still open — fixed** | `c1a50b4`. |
 | F17 legacy arc hyphen stripped on the server only | **still open — fixed** | `b67a404`. |
-| F24 accessibility regression in the Dirtside screens | **still open — mostly fixed** | `9129e95`. Two parts left, below. |
+| F24 accessibility regression in the Dirtside screens | **still open — mostly fixed** | `9129e95`. One part left, below (focus on the assault panel closed). |
 | F25 three copies of "a match becomes live" | **still open — fixed** | `edb080a`. |
 
 ### What landed
@@ -2016,7 +2016,7 @@ to be accepted after it.
 - **Two parts of F24.** Focus is not moved when an assault stage unmounts the form holding it, so
   the next Tab starts at the top of the document; and there is still no `<form>` element anywhere,
   so Enter and a tablet's Go key submit nothing. Both touch every screen's submit path and are a
-  design pass rather than a tail edit.
+  design pass rather than a tail edit. *Focus half closed 2026-12-04 on luna/2026-12-04:* the Close assault panel now takes focus when a stage change removes the button that had it and focus fell to the page, so the next Tab starts inside the panel (DirtsideAssaultPanel.tsx; DirtsideAssaultFocus.test.tsx, tests 01-05 fail without it). Component tests in jsdom only; not seen in a real browser or with a screen reader. The Enter-submits-nothing half is still open.
 - **Interception**, and **StarGrunt's band-to-rung walk** in `RangeBands.cs`. Both are the owner's —
   see "Interception: finished up to the rules, and stopped there" and `NotYetThePlayers`. *(The walk
   was closed after this pass. Interception was wired to the edge of its rules on 2026-09-11 — reach,

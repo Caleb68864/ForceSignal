@@ -20,3 +20,7 @@ bash.exe.stackdump
 
 # Local planning/notes vault (not for the repo)
 vault/
+
+# Luna spec runner output
+project/specs/state/
+project/specs/logs/
