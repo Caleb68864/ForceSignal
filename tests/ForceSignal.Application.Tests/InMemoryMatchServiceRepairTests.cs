@@ -55,8 +55,7 @@ public sealed class InMemoryMatchServiceRepairTests
     [Fact]
     public void AttemptRepairs_BringsAKnockedOutMountBack()
     {
-        var table = RepairTable.Build();
-        table.BreakTheMount();
+        var table = RepairTable.Build(mountDestroyed: true);
         table.Dice.Script(7);
 
         var result = table.Repair(new RepairJobDto(ShipSystemKind.Weapon, table.MountId, 1));
@@ -84,9 +83,8 @@ public sealed class InMemoryMatchServiceRepairTests
     [Fact]
     public void AttemptRepairs_RefusesMorePartiesThanTheShipHas()
     {
-        var table = RepairTable.Build(parties: 1);
+        var table = RepairTable.Build(parties: 1, mountDestroyed: true);
         table.BreakFireControl();
-        table.BreakTheMount();
 
         var error = Assert.Throws<InvalidOperationException>(() => table.Repair(
             new RepairJobDto(ShipSystemKind.FireControl, null, 1),
@@ -127,9 +125,8 @@ public sealed class InMemoryMatchServiceRepairTests
     [Fact]
     public void AttemptRepairs_OnlyOncePerTurn()
     {
-        var table = RepairTable.Build(parties: 2);
+        var table = RepairTable.Build(parties: 2, mountDestroyed: true);
         table.BreakFireControl();
-        table.BreakTheMount();
         table.Dice.Script(1);
         table.Repair(new RepairJobDto(ShipSystemKind.FireControl, null, 1));
 
@@ -350,7 +347,7 @@ public sealed class InMemoryMatchServiceRepairTests
         Guid EnemyId,
         Guid EnemyNeedleId)
     {
-        public static RepairTable Build(int parties = 2)
+        public static RepairTable Build(int parties = 2, bool mountDestroyed = false)
         {
             var dice = new ScriptedDice { Fallback = 4 };
             var service = new InMemoryMatchService(dice.Next);
@@ -366,7 +363,7 @@ public sealed class InMemoryMatchServiceRepairTests
                 owner.ParticipantToken, "Patchwork", "Cruiser", 4,
                 InitialVelocity: 0, InitialCourse: 12, HullMax: 20, ArmorMax: 0,
                 StartX: 20, StartY: 40, ScreenRating: 1, FireControlMax: 2,
-                Weapons: [new WeaponMountDto(mountId, "Class-3 Beam", 3, 36, [FiringArc.Fore])],
+                Weapons: [new WeaponMountDto(mountId, "Class-3 Beam", 3, 36, [FiringArc.Fore], IsDestroyed: mountDestroyed)],
                 DamageControlParties: parties)).Ships.Single(s => s.Name == "Patchwork");
             var enemyNeedleId = Guid.NewGuid();
             var enemy = service.CreateShip(redFleet.Id, new CreateShipRequest(
@@ -435,18 +432,6 @@ public sealed class InMemoryMatchServiceRepairTests
                 fireControl == 0 ? ship.FireControlDamage : fireControl,
                 drive == 0 ? ship.DriveDamage : drive,
                 ship.WeaponDamage));
-        }
-
-        public void BreakTheMount()
-        {
-            var ship = Ship();
-            var mount = ship.Weapons.Single(weapon => weapon.Id == MountId);
-            Service.UpdateShipProfile(ShipId, new UpdateShipProfileRequest(
-                OwnerToken, ship.Name, ship.ClassName, ship.ThrustRating, ship.CurrentVelocity, ship.CurrentCourse,
-                ship.HullMax, ship.ArmorMax, ship.PositionX, ship.PositionY, ship.ScreenRating,
-                Weapons: [mount with { IsDestroyed = true }],
-                FireControlMax: ship.FireControlMax,
-                DamageControlParties: ship.DamageControlParties));
         }
 
         /// <summary>Runs the turn out and back to order entry, so damage control can work again.</summary>

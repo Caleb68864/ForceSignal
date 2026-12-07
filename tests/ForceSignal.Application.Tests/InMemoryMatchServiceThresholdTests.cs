@@ -64,9 +64,8 @@ public sealed class InMemoryMatchServiceThresholdTests
         Assert.Equal("Firing", snapshot.Phase);
         Assert.True(snapshot.Ships.Single(s => s.Id == table.AttackerId).HasTargetOnMap);
 
-        // Knock the attacker's only mount out: nothing left that bears.
-        table.KnockOutAttackerMount();
-        Assert.False(table.Service.GetSnapshot(table.MatchId).Ships.Single(s => s.Id == table.AttackerId).HasTargetOnMap);
+        var damaged = ThresholdTable.Build(targetHull: 9, targetScreens: 0, mountDestroyed: true);
+        Assert.False(damaged.Service.GetSnapshot(damaged.MatchId).Ships.Single(s => s.Id == damaged.AttackerId).HasTargetOnMap);
     }
 
     [Fact]
@@ -133,8 +132,7 @@ public sealed class InMemoryMatchServiceThresholdTests
     public void FireWeapon_RefusesAMountAThresholdCheckKnockedOut()
     {
         // The attacker's own mount is knocked out by hand to stand in for a threshold loss.
-        var table = ThresholdTable.Build(fallbackFace: 6, targetHull: 20, targetScreens: 0);
-        table.KnockOutAttackerMount();
+        var table = ThresholdTable.Build(fallbackFace: 6, targetHull: 20, targetScreens: 0, mountDestroyed: true);
 
         var error = Assert.Throws<InvalidOperationException>(() => table.Fire());
 
@@ -222,7 +220,7 @@ public sealed class InMemoryMatchServiceThresholdTests
         Guid TargetId,
         Guid WeaponId)
     {
-        public static ThresholdTable Build(int targetHull, int targetScreens, int attackDice = 3, int fallbackFace = 6, RulesProfile? rules = null)
+        public static ThresholdTable Build(int targetHull, int targetScreens, int attackDice = 3, int fallbackFace = 6, RulesProfile? rules = null, bool mountDestroyed = false)
         {
             var dice = new ScriptedDice { Fallback = fallbackFace };
             var service = new InMemoryMatchService(dice.Next);
@@ -238,7 +236,7 @@ public sealed class InMemoryMatchServiceThresholdTests
                 owner.ParticipantToken, "Gunner", "Cruiser", 4,
                 InitialVelocity: 0, InitialCourse: 12, HullMax: 12, ArmorMax: 0,
                 StartX: 20, StartY: 30, FireControlMax: 1,
-                Weapons: [new WeaponMountDto(weaponId, "Class-3 Beam", attackDice, 36, [FiringArc.Fore])]))
+                Weapons: [new WeaponMountDto(weaponId, "Class-3 Beam", attackDice, 36, [FiringArc.Fore], IsDestroyed: mountDestroyed)]))
                 .Ships.Single(s => s.Name == "Gunner");
             var target = service.CreateShip(redFleet.Id, new CreateShipRequest(
                 opponent.ParticipantToken, "Mark", "Cruiser", 4,
@@ -265,18 +263,6 @@ public sealed class InMemoryMatchServiceThresholdTests
         /// <summary>Closes the attacker's volley, which is when its threshold checks roll.</summary>
         public MatchSnapshotDto CeaseFire() =>
             Service.CeaseFire(MatchId, new CeaseFireRequest(OwnerToken, AttackerId));
-
-        public void KnockOutAttackerMount()
-        {
-            var snapshot = Service.GetSnapshot(MatchId);
-            var attacker = snapshot.Ships.Single(s => s.Id == AttackerId);
-            var mount = attacker.Weapons.Single(weapon => weapon.Id == WeaponId);
-            Service.UpdateShipProfile(AttackerId, new UpdateShipProfileRequest(
-                OwnerToken, attacker.Name, attacker.ClassName, attacker.ThrustRating,
-                attacker.CurrentVelocity, attacker.CurrentCourse, attacker.HullMax, attacker.ArmorMax,
-                attacker.PositionX, attacker.PositionY, attacker.ScreenRating,
-                Weapons: [mount with { IsDestroyed = true }]));
-        }
 
         /// <summary>Closes the firing phase so the next turn's orders can be plotted.</summary>
         public void AdvanceToOrderEntry() => Service.AdvanceTurn(MatchId, OwnerToken);

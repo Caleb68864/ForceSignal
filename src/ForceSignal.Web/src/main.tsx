@@ -2029,7 +2029,7 @@ function App() {
                 const result = snapshot.movementResults.find((item) => item.shipId === ship.id);
                 // Public display shows every hull as a read-only record: no command controls.
                 const canEdit = visibleOwnedShipIds.has(ship.id);
-                const isEditing = editingShipId === ship.id;
+                const isEditing = snapshot.phase === 'FleetSetup' && editingShipId === ship.id;
                 const isFocused = mapFocusShipId === ship.id || (!mapFocusShipId && canEdit && ownedShips[0]?.id === ship.id);
                 const showShipControls = canEdit && (isFocused || isEditing);
                 // Helm, fire and damage are for play. In fleet setup they were a 1,600px card on a
@@ -2071,7 +2071,7 @@ function App() {
                         <button className={isFocused ? 'ghost active' : 'ghost'} onClick={() => setMapFocusShipId(ship.id)}>
                           {isFocused ? 'Focused' : 'Focus'}
                         </button>
-                        <button
+                        {snapshot.phase === 'FleetSetup' ? <button
                           className="ghost"
                           onClick={() => {
                             // Editing also selects, so the selected ship stays the only active planning subject.
@@ -2080,7 +2080,7 @@ function App() {
                           }}
                         >
                           {isEditing ? 'Close Editor' : 'Edit Stats'}
-                        </button>
+                        </button> : <small>Profile locked during play</small>}
                         {/* Duplicate builds a fleet; in play it put a new ship on the table mid-battle. Repair
                             All is between turns only, as the server has it; it was offered in movement and
                             firing and then refused (second playtest pass). */}

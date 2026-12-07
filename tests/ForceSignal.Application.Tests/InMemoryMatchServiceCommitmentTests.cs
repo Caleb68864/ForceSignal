@@ -21,7 +21,7 @@ public sealed class InMemoryMatchServiceCommitmentTests
         ShipDto RedShip);
 
     /// <summary>Two crews, one ship each, ready and into order entry.</summary>
-    private static Table Ready()
+    private static Table Ready(bool beginPlay = true)
     {
         var service = new InMemoryMatchService(_ => 6);
         var owner = service.CreateMatch(new CreateMatchRequest("Blue Admiral", "Commitment Test", 72, 48, Rules: TestRules.Invented));
@@ -38,9 +38,12 @@ public sealed class InMemoryMatchServiceCommitmentTests
             opponent.ParticipantToken, "Red One", "Destroyer", 4, 6, 6, 10, 1, StartX: 50, StartY: 18))
             .Ships.Single(s => s.Name == "Red One");
 
-        service.SetReady(owner.MatchId, owner.ParticipantToken, true);
-        var entry = service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
-        Assert.Equal("OrderEntry", entry.Phase);
+        if (beginPlay)
+        {
+            service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+            var entry = service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            Assert.Equal("OrderEntry", entry.Phase);
+        }
 
         return new Table(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, blueShip, redShip);
     }
@@ -55,36 +58,30 @@ public sealed class InMemoryMatchServiceCommitmentTests
             ScreenRating: ship.ScreenRating);
 
     [Fact]
-    public void AMountBroughtBackInPlayIsNamedOnTheLog()
+    public void ProfilesAreEditableDuringFleetSetup()
     {
-        // Decided by agent 2026-11-21: the profile edit stays open in play - the table is trusted,
-        // and a mount transcribed wrong has to be put right there and then - but what it changes about
-        // a mount's state is written down for the other device, rather than "profile updated".
-        var t = Ready();
-        WeaponMountDto Mount(bool destroyed, int ammoUsed) =>
-            new(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), "Salvo Rack", 1, 24, [FiringArc.Fore],
-                AmmoMax: 3, AmmoUsed: ammoUsed, IsDestroyed: destroyed, Kind: WeaponKind.PulseTorpedo);
-        UpdateShipProfileRequest With(WeaponMountDto mount) =>
-            MoveTo(t.OwnerToken, t.BlueShip, t.BlueShip.PositionX, t.BlueShip.PositionY) with { Weapons = [mount] };
-        t.Service.UpdateShipProfile(t.BlueShip.Id, With(Mount(destroyed: true, ammoUsed: 3)));
-
-        var restored = t.Service.UpdateShipProfile(t.BlueShip.Id, With(Mount(destroyed: false, ammoUsed: 0)));
-
-        var line = restored.MatchLog[^1].Message;
-        Assert.Contains("Salvo Rack brought back into action", line, StringComparison.Ordinal);
-        Assert.Contains("Salvo Rack given back 3 rounds", line, StringComparison.Ordinal);
+        var t = Ready(beginPlay: false);
+        var changed = t.Service.UpdateShipProfile(t.BlueShip.Id, MoveTo(t.OwnerToken, t.BlueShip, 20, 32));
+        Assert.Equal(20, changed.Ships.Single(s => s.Id == t.BlueShip.Id).PositionX);
+        Assert.Equal(32, changed.Ships.Single(s => s.Id == t.BlueShip.Id).PositionY);
     }
 
     [Fact]
-    public void APositionMayStillBeCorrectedWhileOrdersAreBeingWritten()
+    public void AProfileEditAfterPlayBeginsChangesNeitherShipLogNorVersion()
     {
         var t = Ready();
-
-        var moved = t.Service.UpdateShipProfile(t.BlueShip.Id, MoveTo(t.OwnerToken, t.BlueShip, 20, 32));
-
-        var ship = moved.Ships.Single(s => s.Id == t.BlueShip.Id);
-        Assert.Equal(20, ship.PositionX);
-        Assert.Equal(32, ship.PositionY);
+        var before = t.Service.GetSnapshot(t.MatchId);
+        var request = RenameTo(t.OwnerToken, t.BlueShip, "Changed") with { HullMax = 80, Weapons = [] };
+        var error = Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(t.BlueShip.Id, request));
+        Assert.Contains("locked", error.Message, StringComparison.OrdinalIgnoreCase);
+        var after = t.Service.GetSnapshot(t.MatchId);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.MatchLog.Count, after.MatchLog.Count);
+        var original = before.Ships.Single(s => s.Id == t.BlueShip.Id);
+        var actual = after.Ships.Single(s => s.Id == t.BlueShip.Id);
+        Assert.Equal(original.Name, actual.Name);
+        Assert.Equal(original.HullMax, actual.HullMax);
+        Assert.Equal(original.Weapons, actual.Weapons);
     }
 
     [Fact]
@@ -134,21 +131,15 @@ public sealed class InMemoryMatchServiceCommitmentTests
     }
 
     [Fact]
-    public void BookkeepingIsStillEditableWhileTheOrderIsLocked()
+    public void BookkeepingIsAlsoLockedDuringPlay()
     {
-        // Only the four fields that are the commitment are frozen. A typo noticed mid-turn should
-        // not have to wait a turn, and freezing the whole form would be a different bug.
         var t = Ready();
-        var order = new MovementOrder(0, 0, TurnDirection.None);
-        t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OwnerToken, t.BlueShip.Id, order, "blue-salt"));
-
-        var renamed = t.Service.UpdateShipProfile(t.BlueShip.Id, RenameTo(t.OwnerToken, t.BlueShip, "Blue One (flag)"));
-
-        Assert.Equal("Blue One (flag)", renamed.Ships.Single(s => s.Id == t.BlueShip.Id).Name);
+        Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(
+            t.BlueShip.Id, RenameTo(t.OwnerToken, t.BlueShip, "Blue One (flag)")));
     }
 
     [Fact]
-    public void APositionMayBeCorrectedAgainOnceTheTurnHasAdvanced()
+    public void ProfilesStayLockedAfterTheTurnAdvances()
     {
         var t = Ready();
         var order = new MovementOrder(0, 0, TurnDirection.None);
@@ -159,8 +150,7 @@ public sealed class InMemoryMatchServiceCommitmentTests
         t.Service.AdvanceTurn(t.MatchId, t.OwnerToken);
 
         var current = t.Service.GetSnapshot(t.MatchId).Ships.Single(s => s.Id == t.BlueShip.Id);
-        var moved = t.Service.UpdateShipProfile(t.BlueShip.Id, MoveTo(t.OwnerToken, current, 25, 25));
-
-        Assert.Equal(25, moved.Ships.Single(s => s.Id == t.BlueShip.Id).PositionX);
+        Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(
+            t.BlueShip.Id, MoveTo(t.OwnerToken, current, 25, 25)));
     }
 }
