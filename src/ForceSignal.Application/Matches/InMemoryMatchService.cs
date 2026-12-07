@@ -648,49 +648,16 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             var participant = FindParticipant(match, request.ParticipantToken);
             var ship = FindOwnedShip(match, participant.Id, shipId);
 
+            if (match.Phase != MatchPhase.FleetSetup)
+            {
+                throw new InvalidOperationException("Ship profiles are locked once play begins. Edit profiles during fleet setup.");
+            }
+
             var shipState = new ShipMovementState(request.CurrentVelocity, request.CurrentCourse);
             var validation = _rules.Validate(shipState, request.ThrustRating, new MovementOrder(0, 0, TurnDirection.None));
             if (!validation.IsValid)
             {
                 throw new InvalidOperationException(string.Join(" ", validation.Errors));
-            }
-
-            // Where a ship is, how fast it is going and which way it faces are the
-            // commitment. They are frozen from the moment *this ship* locks an order
-            // until the turn has been executed, because that window is the whole point
-            // of the lock-and-reveal ceremony: a player who can watch everyone else's
-            // plot come up and then nudge their own ship has not been held to anything,
-            // and nothing else in the match would record that they had.
-            //
-            // Keyed on the ship's own commitment rather than on the match phase, which
-            // is the distinction the first version of this guard got wrong. A ship locks
-            // while the match is still in OrderEntry -- the phase only turns over when
-            // *everyone* has locked -- so a phase test left the whole interval between
-            // one player locking and the last player locking wide open, which is exactly
-            // the interval a player sitting on a locked order would use.
-            //
-            // Only these four fields are frozen, not the whole form. A name, a hull row,
-            // a points value are bookkeeping, and a typo noticed mid-turn should not have
-            // to wait a turn to be corrected.
-            //
-            // Firing is deliberately not covered. By then the commitments are revealed
-            // and the turn's movement is resolved; the physical table is the authority,
-            // and a ship measured into the wrong square needs putting right there and
-            // then, having already been held to the plot it wrote.
-            var lockedOrder = match.Commitments.TryGetValue(ship.Id, out var heldOrder) && !heldOrder.IsRevealed;
-            if (lockedOrder || match.Phase is MatchPhase.Reveal or MatchPhase.Movement)
-            {
-                var requestedX = ClampPosition(request.PositionX, match.TableWidth);
-                var requestedY = ClampPosition(request.PositionY, match.TableDepth);
-                if (requestedX != ship.PositionX
-                    || requestedY != ship.PositionY
-                    || request.CurrentVelocity != ship.CurrentVelocity
-                    || request.CurrentCourse != ship.CurrentCourse)
-                {
-                    throw new InvalidOperationException(
-                        "Position, velocity and course are settled once this ship's order is locked. "
-                        + "Correct them before locking, or after the turn advances.");
-                }
             }
 
             ship.Name = NormalizeText(request.Name, ship.Name);
@@ -704,9 +671,6 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             ship.PositionY = ClampPosition(request.PositionY, match.TableDepth);
             ship.ScreenRating = Math.Clamp(request.ScreenRating, 0, match.Rules.MaxScreenLevel);
             ship.IconKey = NormalizeIconKey(request.IconKey, request.ClassName);
-            var mountsBefore = ship.Weapons
-                .Select(mount => (mount.Id, mount.Name, mount.IsDestroyed, mount.AmmoUsed))
-                .ToList();
             ship.Weapons.Clear();
             ship.Weapons.AddRange(NormalizeWeapons(request.Weapons));
             ship.FighterEnduranceMax = NormalizeFighterEnduranceMax(request.FighterEnduranceMax, ship.IconKey, ship.ClassName);
@@ -723,62 +687,10 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             ship.HullDamage = ClampDamage(ship.HullDamage, ship.HullMax);
             ship.ArmorDamage = ClampDamage(ship.ArmorDamage, ship.ArmorMax);
             ship.DriveDamage = ClampDamage(ship.DriveDamage, ship.ThrustRating);
-            // Decided by agent 2026-11-21 (owner may revisit): the edit stays open in every phase,
-            // because the table is trusted and a mount transcribed wrong has to be put right there
-            // and then. What it does to a mount's state once play has begun is written down, so the
-            // other device reads "Beam A brought back into action" rather than "profile updated".
-            var mountChanges = match.Phase == MatchPhase.FleetSetup
-                ? []
-                : DescribeMountChanges(mountsBefore, ship.Weapons);
-            match.AddLog(
-                "Admin",
-                match.Phase.ToString(),
-                mountChanges.Count == 0
-                    ? $"{DescribeShip(match, ship)} profile updated."
-                    : $"{DescribeShip(match, ship)} profile updated: {string.Join("; ", mountChanges)}.");
+            match.AddLog("Admin", match.Phase.ToString(), $"{DescribeShip(match, ship)} profile updated.");
             match.Touch("ShipProfileUpdated");
             return ToSnapshot(match);
         }
-    }
-
-    /// <summary>What a profile edit did to the state of each mount, matched by id, in words.</summary>
-    private static List<string> DescribeMountChanges(
-        IReadOnlyList<(Guid Id, string Name, bool IsDestroyed, int AmmoUsed)> before,
-        IReadOnlyList<WeaponMountState> after)
-    {
-        var changes = new List<string>();
-        foreach (var mount in after)
-        {
-            var was = before.FirstOrDefault(old => old.Id == mount.Id);
-            if (was.Id == Guid.Empty)
-            {
-                changes.Add($"{mount.Name} added");
-                continue;
-            }
-
-            if (was.IsDestroyed && !mount.IsDestroyed)
-            {
-                changes.Add($"{mount.Name} brought back into action");
-            }
-            else if (!was.IsDestroyed && mount.IsDestroyed)
-            {
-                changes.Add($"{mount.Name} marked knocked out");
-            }
-
-            if (mount.AmmoUsed < was.AmmoUsed)
-            {
-                changes.Add($"{mount.Name} given back {was.AmmoUsed - mount.AmmoUsed} rounds");
-            }
-            else if (mount.AmmoUsed > was.AmmoUsed)
-            {
-                changes.Add($"{mount.Name} marked {mount.AmmoUsed - was.AmmoUsed} rounds spent");
-            }
-        }
-
-        changes.AddRange(before
-            .Where(old => after.All(mount => mount.Id != old.Id))
-            .Select(old => $"{old.Name} removed"));
-        return changes;
     }
 
     public MatchSnapshotDto DuplicateShip(Guid shipId, DuplicateShipRequest request)

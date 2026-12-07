@@ -144,7 +144,8 @@ test('a ground panel\'s rules reminder waits behind a "?" (playtest m19 follow-u
 });
 
 test('a ship card\'s actions sit two across on a phone (second playtest pass)', async ({ page, request }) => {
-  await openSeededMatch(page, request);
+  // Fleet setup: once play starts the profile editor is locked away and the card keeps fewer actions.
+  await openSeededMatch(page, request, { ready: false });
   const actions = page.locator('article.ship-card .card-actions').first().locator('button');
   await expect(actions.first()).toBeVisible();
   const tops = await actions.evaluateAll((buttons) => buttons.slice(0, 2).map((button) => Math.round(button.getBoundingClientRect().top)));
