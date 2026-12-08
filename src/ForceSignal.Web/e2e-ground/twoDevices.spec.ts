@@ -48,7 +48,7 @@ test('a Dirtside game is played from two devices', async ({ browser }) => {
 
   // Then the turn begun on the first shows on the second.
   await first.getByRole('button', { name: 'Begin Turn', exact: true }).click();
-  await expect(second.getByText(/^Turn 1 /)).toBeVisible();
+  await expect(second.getByTestId('next-step').getByText(/^Turn 1 /)).toBeVisible();
 
   // A code with one character wrong opens nothing.
   const third = await (await browser.newContext()).newPage();

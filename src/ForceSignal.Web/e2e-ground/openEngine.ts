@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /**
- * Opens the start screen and switches to a ground engine.
+ * Opens Home, then New game, and picks a ground engine.
  *
  * The engine buttons appear only once `/api/features` has answered. A read that fails - a dev server
  * still optimising its dependencies on the first load, say - hides them and offers Check Again, which
@@ -10,6 +10,8 @@ import { expect, type Page } from '@playwright/test';
  */
 export async function openEngine(page: Page, engine: 'Dirtside II' | 'StarGrunt II') {
   await page.goto('/');
+  // The system is chosen on the New game screen now, not by a toggle in the header.
+  await page.getByRole('button', { name: 'Start a new game' }).click();
   const button = page.getByRole('button', { name: engine });
   const checkAgain = page.getByRole('button', { name: 'Check Again' });
   await expect(button.or(checkAgain)).toBeVisible({ timeout: 30_000 });

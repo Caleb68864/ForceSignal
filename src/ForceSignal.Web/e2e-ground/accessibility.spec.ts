@@ -27,7 +27,15 @@ for (const [width, height, device] of sizes) {
 
     test('the start screen', async ({ page }) => {
       await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Start a new game' })).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+      // The two screens that used to be one start form.
+      await page.getByRole('button', { name: 'Start a new game' }).click();
       await expect(page.getByRole('button', { name: 'Create Match' })).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Home' }).click();
+      await page.getByRole('button', { name: 'Join with a room code' }).click();
+      await expect(page.getByRole('button', { name: 'Join Match' })).toBeVisible();
       expect(await violations(page)).toEqual([]);
     });
 

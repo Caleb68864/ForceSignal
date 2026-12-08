@@ -80,10 +80,11 @@ with sync_playwright() as pw:
     watch(red, "red")
 
     blue.goto(WEB, wait_until="networkidle")
+    blue.click("button:has-text('Start a new game')")
     blue.get_by_role("textbox", name="Display name").fill("Blue")
     blue.click("button:has-text('Create Match')")
     blue.wait_for_selector("button:has-text('Add Ship')", timeout=15000)
-    code = blue.inner_text("aside >> css=h2 >> nth=0").strip()
+    code = blue.inner_text(".room-chip").strip()
     print(f"room: {code}")
 
     # Settled by the owner, during fleet setup, before anybody declares ready.
@@ -91,6 +92,7 @@ with sync_playwright() as pw:
     print("rules profile set")
 
     red.goto(WEB, wait_until="networkidle")
+    red.click("button:has-text('Join with a room code')")
     red.get_by_role("textbox", name="Display name").fill("Red")
     red.get_by_role("textbox", name="Room code").fill(code)
     red.click("button:has-text('Join Match')")
@@ -107,7 +109,7 @@ with sync_playwright() as pw:
     blue.once("dialog", lambda dialog: dialog.accept())
     blue.click("button:has-text('Start battle')")
     blue.wait_for_timeout(900)
-    phase = blue.inner_text("main >> css=strong >> nth=0")
+    phase = blue.inner_text("header h1")
     print(f"both ready: {phase}")
     if "ORDER ENTRY" not in phase.upper():
         problems.append(f"expected order entry, got {phase!r}")
@@ -140,18 +142,18 @@ with sync_playwright() as pw:
         page.wait_for_timeout(800)
     for page, who in ((blue, "blue"), (red, "red")):
         page.wait_for_function(
-            "() => (document.querySelector('main strong')?.textContent || '').toUpperCase().includes('FIRING')",
+            "() => (document.querySelector('header h1')?.textContent || '').toUpperCase().includes('FIRING')",
             timeout=15000,
         )
-    phase = blue.inner_text("main >> css=strong >> nth=0")
+    phase = blue.inner_text("header h1")
     print(f"orders in: {phase}")
-    phase = blue.inner_text("main >> css=strong >> nth=0")
+    phase = blue.inner_text("header h1")
     print(f"after automatic reveal and movement: {phase}")
     if "FIRING" not in phase.upper():
         problems.append(f"expected firing, got {phase!r}")
 
     # The opponent's device must have seen the phase change without a reload.
-    red_phase = red.inner_text("main >> css=strong >> nth=0")
+    red_phase = red.inner_text("header h1")
     print(f"red sees: {red_phase}")
     if "FIRING" not in red_phase.upper():
         problems.append(f"red did not see the firing phase: {red_phase!r}")
@@ -166,15 +168,17 @@ with sync_playwright() as pw:
         dialog.accept()
 
     blue.on("dialog", accept_warning)
+    # Ending firing early is in the game menu now, not on the page.
+    blue.click("button[aria-label='Game menu']")
     blue.click("button:has-text('Advance Turn')")
     blue.wait_for_timeout(1200)
     if not any("Not yet fired" in message and "Valiant" in message for message in warnings):
         problems.append(f"ending firing with ships still to fire gave no warning naming them: {warnings!r}")
-    print(f"turn closed: {red.inner_text('main >> css=strong >> nth=0')}")
-    if "ORDER ENTRY" not in red.inner_text("main >> css=strong >> nth=0").upper():
+    print(f"turn closed: {red.inner_text('header h1')}")
+    if "ORDER ENTRY" not in red.inner_text("header h1").upper():
         problems.append("the host's Advance Turn did not open the next turn")
     red.wait_for_timeout(600)
-    print(f"red sees:    {red.inner_text('main >> css=strong >> nth=0')}")
+    print(f"red sees:    {red.inner_text('header h1')}")
 
     browser.close()
 

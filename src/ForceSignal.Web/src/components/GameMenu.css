@@ -13,7 +13,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 1rem;
-  background: var(--panel);
+  background: var(--bg);
 }
 
 .game-menu-head {
