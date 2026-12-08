@@ -1,0 +1,35 @@
+.legal-notice-collapsed {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.legal-line {
+  margin: 0;
+}
+
+.legal-details {
+  flex: 0 0 auto;
+}
+
+.legal-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.legal-details[open] {
+  display: contents;
+}
+
+.legal-details[open] > :not(summary) {
+  flex-basis: 100%;
+}
+
+.legal-details p {
+  margin: 0.5rem 0;
+}

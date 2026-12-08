@@ -21,6 +21,42 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
+## Workflow redesign, Phase 2: the app shell (`luna/2026-12-08-redesign-p2`, 2026-12-08)
+
+This queue implemented Phase 2 of `forcesignal-ux/PROPOSAL.md`: four screens chosen by one function, a hash route, a header, a game menu, an action bar, Home with recent games, and the New game screen. The screen bodies remain the existing views, mounted inside the shell.
+
+**Decisions.**
+
+- **D6 (owner, confirmed 2026-12-08):** Built here. Consequence: the legal notice is one line with Details.
+- **D7 (owner, confirmed 2026-12-08):** Left for Phase 5. Consequence: per-phone ground side preference is not implemented here.
+- **D8 (owner, confirmed 2026-12-08):** No ground undo; no S11. Consequence: neither ground undo nor S11 is built.
+- **D9 (owner, confirmed 2026-12-08):** A zero-number ship warns and never blocks Start battle. Consequence: Phase 3 owns the board warning.
+
+**Work packages.**
+
+| WP | What | Spec | Status | Notes |
+|---|---|---:|---|---|
+| 2.1 | Match session hook | 32 | done | Spec 32 complete; `useMatchSession.ts` exists. |
+| 2.2 | Screen, route, and ground status | 33, 41, 42 | done | All reports complete; ground views report `onStatus`. |
+| 2.3 | Header and game menu | 37, 38, 45 | done | All reports complete and spot-checked. The old `.topbar` and `.side` rules remain in `style.css`. |
+| 2.4 | Action bar | 35, 36, 41, 44 | done | All reports complete; `GroundNextStep` renders through `ActionBar`, and `NextStepBanner` was deleted. |
+| 2.5 | Home, recent games, and legal notice | 34, 39, 43 | done | All reports complete; legal notice moved to `LegalNotice.tsx` and one line in `UnitIcon.test.ts` was repointed. |
+| 2.6 | New game and join | 40, 43 | done | Both reports complete; screens are mounted in the shell. |
+
+**Bundle.** `entry 146.6 / 147 kB gzip · lazy 163.3 / 160 kB gzip (22 chunks)` — the lazy budget is over by 3.3 kB gzip.
+
+**Not verified.** Component tests use jsdom with mocked API calls. The queue ran no Playwright test, two-phone run, or real-device check. The 120 px action-bar height and touch-target sizes are written targets and were not measured.
+
+**Found and left.**
+
+- A recent Full Thrust game is reopened through its room code, so an online seat shows as taken until it drops.
+- The room chip opens the menu; copy and share live there.
+- Ground screens have no game menu in Phase 2.
+- Home's Join is for Full Thrust room codes; a ground room code is joined from that engine's own screen.
+- `style.css` still holds the dead `.topbar`, `.side`, and old banner rules.
+
+**Next.** Phase 3 (the Full Thrust setup board) builds on `screenFor`, the route table in `lib/screen.ts` (`sheetsFor`), and the menu's `children` slot.
+
 ## Workflow redesign, Phases 0 and 1 (`luna/2026-12-07-redesign-p01`, 2026-12-07)
 
 This queue implemented Phase 0 and Phase 1 of `forcesignal-ux/PROPOSAL.md`, built on the ship-profile lock at `3a033b0`. The page remains one long page; Phase 2, the app shell, has not started.
@@ -32,10 +68,10 @@ This queue implemented Phase 0 and Phase 1 of `forcesignal-ux/PROPOSAL.md`, buil
 - **D4 (owner):** Setup can reopen on turn 1 before the first order is locked; play starts at the first locked order. Consequence: ship profiles lock at that point and remain editable while setup is reopened.
 - **D2 (decided by the agent 2026-12-07 (owner may revisit)):** An offline seat can be reclaimed with the room code, both players see it in the log, and no new seats join after battle start. Consequence: recovery reuses the existing seat and replaces its token.
 - **D5 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games use room codes from the Full Thrust generator; the long token remains valid. Consequence: ground games gain short-code join while existing token joins continue.
-- **D6 (decided by the agent 2026-12-07 (owner may revisit)):** After the first visit, the legal notice collapses to one line plus Details. Consequence: deferred to Phase 2.5.
-- **D7 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games get a per-phone side preference. Consequence: deferred to Phase 5.
-- **D8 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games have no undo. Consequence: no undo flow is planned.
-- **D9 (decided by the agent 2026-12-07 (owner may revisit)):** A ship with zero numbers receives a warning, never a refusal. Consequence: the Start battle summary names such ships and the server does not block start for them.
+- **D6 (owner, confirmed 2026-12-08):** After the first visit, the legal notice collapses to one line plus Details. Consequence: deferred to Phase 2.5.
+- **D7 (owner, confirmed 2026-12-08):** Ground games get a per-phone side preference. Consequence: deferred to Phase 5.
+- **D8 (owner, confirmed 2026-12-08):** Ground games have no undo. Consequence: no undo flow is planned.
+- **D9 (owner, confirmed 2026-12-08):** A ship with zero numbers receives a warning, never a refusal. Consequence: the Start battle summary names such ships and the server does not block start for them.
 
 **Work packages.** Status is based on the reports present; missing reports are not inferred from code.
 

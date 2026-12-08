@@ -89,7 +89,8 @@ function getButton(name: string) {
   return screen.getByText(name, { selector: 'button' });
 }
 
-function findButton(name: string) {
+async function findButton(name: string) {
+  if (name === 'Create Match' && !screen.queryByText(name, { selector: 'button' })) fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }));
   return screen.findByText(name, { selector: 'button' });
 }
 
@@ -119,7 +120,7 @@ beforeAll(async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
-  await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
+  fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60_000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
   unmountApps();
   vi.resetModules();
   document.body.innerHTML = '';
@@ -128,6 +129,7 @@ beforeAll(async () => {
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
   readFeatures.mockImplementation(() => Promise.resolve(engines));
   hub.notify = undefined;
@@ -200,7 +202,7 @@ async function openBoard(phase: 'FleetSetup' | 'OrderEntry' = 'FleetSetup') {
   }
 }
 describe('setup removal and fleet naming', () => {
-  beforeEach(() => { localStorage.clear(); get.mockReset(); post.mockReset(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
+  beforeEach(() => { window.history.replaceState(null, '', '/'); localStorage.clear(); get.mockReset(); post.mockReset(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
   afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
   it('test_01_each_owned_ship_card_has_a_remove_button_in_fleet_setup', async () => { await openBoard(); expect(screen.getAllByText('Remove', { selector: 'button' })).toHaveLength(2); });
   it('test_02_no_remove_button_appears_on_the_opponents_ship_or_after_setup', async () => {

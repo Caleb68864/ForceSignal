@@ -32,6 +32,7 @@ import { leadershipValuesOf, leadershipValuesSummary } from '../../lib/leadershi
 import { normalizeGameHandle } from '../../lib/normalize.ts';
 import { newestLogEntry } from '../../lib/newestLogEntry.ts';
 import { useGroundLive } from '../../lib/groundLive.ts';
+import type { GroundStatus } from '../../lib/screen.ts';
 import type { DirtsideElementState, DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
 import { DirtsideAssaultPanel } from './DirtsideAssaultPanel.tsx';
 import { DirtsideElementCards } from './DirtsideElementCards.tsx';
@@ -59,7 +60,7 @@ function optionalWholeNumber(text: string, min: number, max: number) {
  * Every disabled button and every refusal reason comes off the snapshot. The client renders; the
  * game decides.
  */
-export function DirtsideView() {
+export function DirtsideView({ onStatus }: { onStatus?: (status: GroundStatus | null) => void } = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
   const [game, setGame] = useState<GameHandle | null>(() => readStored(dirtsideGameKey, normalizeGameHandle));
   const [snapshot, setSnapshot] = useState<DirtsideSnapshot | null>(null);
@@ -286,6 +287,14 @@ export function DirtsideView() {
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [game]);
   const link = useGroundLive('dirtside', snapshot ? game : null, followChange);
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => {
+    onStatusRef.current?.(game && snapshot ? {
+      system: 'dirtside', handle: game, name: snapshot.name, joinCode: snapshot.joinCode ?? null,
+      turnNumber: snapshot.turnNumber, phase: snapshot.phase, concluded: Boolean(snapshot.concluded), link,
+    } : null);
+  }, [game, snapshot, link]);
   useEffect(() => {
     if (editingPlatoonId && !snapshot?.units.some((unit) => unit.id === editingPlatoonId)) {
       setEditingPlatoonId(null);

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { resolveRoute, screenFor, sheetsFor, systemFor, systemLabel, titleFor, type ShellState } from './screen.ts';
+
+const empty: ShellState = { session: null, snapshot: null, groundSystem: null, groundStatus: null };
+const session = (phase: string, turnNumber = 1, battleOver = false): ShellState => ({ ...empty, session: { matchId: 'invented' }, snapshot: { phase, turnNumber, battleOver } });
+const ground = (phase: string, turnNumber: number, concluded = false): ShellState => ({ ...empty, groundSystem: 'stargrunt', groundStatus: { system: 'stargrunt', handle: { gameId: 'invented', token: 'invented' }, name: 'Game', joinCode: null, turnNumber, phase, concluded, link: 'live' } });
+
+describe('screen helpers', () => {
+  it('test_01_no_session_and_no_ground_system_is_home', () => expect(screenFor(empty)).toBe('home'));
+  it('test_02_a_session_without_a_snapshot_is_setup_and_titled_loading', () => {
+    const state = { ...empty, session: { matchId: 'invented' } };
+    expect(screenFor(state)).toBe('setup'); expect(titleFor(state)).toBe('Loading');
+  });
+  it('test_03_fleet_setup_is_setup_and_every_other_phase_is_play', () => {
+    expect(screenFor(session('FleetSetup'))).toBe('setup');
+    for (const phase of ['OrderEntry', 'OrdersLocked', 'Reveal', 'Movement', 'Firing']) expect(screenFor(session(phase))).toBe('play');
+  });
+  it('test_04_battle_over_is_debrief_in_any_phase', () => expect(screenFor(session('OrderEntry', 1, true))).toBe('debrief'));
+  it('test_05_a_session_wins_over_a_ground_system', () => expect(systemFor({ ...session('FleetSetup'), groundSystem: 'dirtside' })).toBe('fullthrust'));
+  it('test_06_ground_with_no_status_is_setup_titled_new_game', () => {
+    const state = { ...empty, groundSystem: 'dirtside' as const };
+    expect(screenFor(state)).toBe('setup'); expect(titleFor(state)).toBe('New game');
+  });
+  it('test_07_ground_screens_follow_phase_and_conclusion', () => {
+    expect(screenFor(ground('NotStarted', 0))).toBe('setup'); expect(screenFor(ground('Activating', 1))).toBe('play');
+    expect(screenFor(ground('Activating', 1, true))).toBe('debrief'); expect(titleFor(ground('Activating', 1, true))).toBe('Game over');
+  });
+  it('test_08_titles_name_the_turn_and_the_phase', () => {
+    expect(titleFor(session('Firing', 2))).toBe('Turn 2 · Firing'); expect(titleFor(session('OrderEntry', 3))).toBe('Turn 3 · Order Entry');
+    expect(titleFor(ground('Activating', 1))).toBe('Turn 1 · Activations');
+  });
+  it('test_09_system_labels', () => {
+    expect(systemLabel('fullthrust')).toBe('Full Thrust'); expect(systemLabel('stargrunt')).toBe('StarGrunt II');
+    expect(systemLabel('dirtside')).toBe('Dirtside II'); expect(systemLabel(null)).toBeNull();
+  });
+  it('test_10_resolve_route_accepts_known_sheets_and_falls_back_for_everything_else', () => {
+    expect(resolveRoute('setup', '#/setup/menu')).toEqual(['setup', 'menu']);
+    for (const hash of ['#/play/menu', '#/setup/nope', '#/setup/menu/extra', '', '#/']) expect(resolveRoute('setup', hash)).toEqual(['setup']);
+    expect(resolveRoute('home', '#/home/new')).toEqual(['home', 'new']); expect(resolveRoute('home', '#/home/menu')).toEqual(['home']);
+    expect(sheetsFor('home')).toEqual(['new', 'join', 'help']);
+  });
+});

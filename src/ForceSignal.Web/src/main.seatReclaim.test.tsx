@@ -89,7 +89,8 @@ function getButton(name: string) {
   return screen.getByText(name, { selector: 'button' });
 }
 
-function findButton(name: string) {
+async function findButton(name: string) {
+  if (name === 'Create Match' && !screen.queryByText(name, { selector: 'button' })) fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }));
   return screen.findByText(name, { selector: 'button' });
 }
 
@@ -110,7 +111,7 @@ beforeAll(async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
-  await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
+  fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60_000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
   unmountApps();
   vi.resetModules();
   document.body.innerHTML = '';
@@ -119,6 +120,7 @@ beforeAll(async () => {
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
   readFeatures.mockImplementation(() => Promise.resolve(engines));
   hub.notify = undefined;
@@ -185,6 +187,7 @@ afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
 async function openJoin() {
   await import('./main.tsx');
+  fireEvent.click(await screen.findByText('Join with a room code', { selector: 'button' }));
   const code = await screen.findByLabelText('Room code');
   fireEvent.change(code, { target: { value: 'PIVOT-VIOLET-SEVEN-INDIGO' } });
   fireEvent.click(getButton('Join Match'));
@@ -269,6 +272,8 @@ it('test_11_the_leave_confirmation_names_the_room_code_and_says_the_seat_can_be_
   fireEvent.click(await findButton('Create Match'));
   await screen.findByText('Created room ROOM.');
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(getButton('Menu'));
+  await screen.findByRole('dialog', { name: 'Game menu' });
   fireEvent.click(getButton('Leave Device Session'));
   expect(confirm.mock.calls[0]?.[0]).toContain('room code ROOM while the battle is on');
   expect(confirm.mock.calls[0]?.[0]).toContain('Your seat and ships stay in the match.');

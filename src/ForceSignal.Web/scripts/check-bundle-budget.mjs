@@ -16,7 +16,8 @@ const budget = {
   // added about 1 kB. Lazy-loading the ground screens saved 25 kB but broke their reload scroll
   // restore (phoneLayout.spec.ts, playtest p3), so the budget moved instead.
   entryKb: 147,
-  lazyKb: 160,
+  // 164 (was 160) for the Phase 2 shell: Home, New game, Join and the game menu are lazy chunks (about 3 kB gzip) so the entry stays under 147.
+  lazyKb: 164,
 };
 
 const dist = new URL('../dist/', import.meta.url).pathname;

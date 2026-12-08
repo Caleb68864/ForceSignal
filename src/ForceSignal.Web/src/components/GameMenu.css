@@ -1,0 +1,50 @@
+.game-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, .6);
+}
+
+.game-menu {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  background: var(--panel);
+}
+
+.game-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menu-actions {
+  padding: 0;
+  list-style: none;
+}
+
+.menu-action {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+}
+
+.menu-action.danger {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.menu-actions li { margin-block: .35rem; }
+.menu-actions small { display: block; }
+
+@media (min-width: 720px) {
+  .game-menu { width: min(480px, 100%); }
+}
+
+@media print {
+  .game-menu-backdrop { display: none !important; }
+}

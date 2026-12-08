@@ -1,5 +1,6 @@
 import type { GroundStep } from '../../lib/groundNextStep.ts';
-import { useStickyClearance } from '../../lib/useStickyClearance.ts';
+import { useState } from 'react';
+import { ActionBar } from '../ActionBar.tsx';
 
 /**
  * Where the turn has got to and what the table does next, in the same sticky line Full Thrust uses,
@@ -13,20 +14,16 @@ export type GroundAction = { label: string; onClick: () => void; disabled: boole
  * action says "Next:" so it is never mistaken for the turn button it repeats.
  */
 export function GroundNextStep({ step, action, notice }: { step: GroundStep; action?: GroundAction | null; notice?: { text: string; isError: boolean } | null }) {
-  const bar = useStickyClearance<HTMLElement>();
+  const [noticeKey, setNoticeKey] = useState(0);
+  const noticeIdentity = `${notice?.text ?? ''}\u0000${notice?.isError ?? false}`;
+  const [previousNotice, setPreviousNotice] = useState(noticeIdentity);
+  if (previousNotice !== noticeIdentity) {
+    setPreviousNotice(noticeIdentity);
+    setNoticeKey((key) => key + 1);
+  }
   return (
-    <section ref={bar} className="next-step your-move" aria-label="What to do next">
-      <div className="next-step-guide">
-        <span className="label">{step.heading}</span>
-        {step.you ? <strong>{step.you}</strong> : null}
-        {action ? (
-          <button type="button" className="next-step-action" disabled={action.disabled} onClick={action.onClick}>
-            Next: {action.label}
-          </button>
-        ) : null}
-      </div>
-      {notice?.text ? <p className={notice.isError ? 'next-step-notice error' : 'next-step-notice'} role={notice.isError ? 'alert' : 'status'}>{notice.text}</p> : null}
-    </section>
+    <ActionBar heading={step.heading} you={step.you} yourMove action={action ? { ...action, label: `Next: ${action.label}` } : null}
+      notice={notice?.text ? { text: notice.text, tone: notice.isError ? 'error' : 'info', key: noticeKey, at: 0 } : undefined} />
   );
 }
 

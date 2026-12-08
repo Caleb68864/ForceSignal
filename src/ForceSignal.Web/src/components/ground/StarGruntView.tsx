@@ -21,6 +21,7 @@ import { normalizeGameHandle } from '../../lib/normalize.ts';
 import { newestLogEntry } from '../../lib/newestLogEntry.ts';
 import { possessive } from '../../lib/possessive.ts';
 import { useGroundLive } from '../../lib/groundLive.ts';
+import type { GroundStatus } from '../../lib/screen.ts';
 import * as api from '../../lib/starGruntApi.ts';
 import type { StarGruntProfileDraft } from '../../lib/starGruntProfile.ts';
 import {
@@ -169,7 +170,7 @@ const threatLevels = [0, 1, 2, 3, 4, 5, 6];
  */
 const unentered = 0;
 
-export function StarGruntView() {
+export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus | null) => void } = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
   const [handle, setHandle] = useState<GameHandle | null>(() => readStored(starGruntGameKey, normalizeGameHandle));
   const [snapshot, setSnapshot] = useState<StarGruntSnapshot | null>(null);
@@ -355,6 +356,14 @@ export function StarGruntView() {
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [handle]);
   const link = useGroundLive('stargrunt', snapshot ? handle : null, followChange);
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => {
+    onStatusRef.current?.(handle && snapshot ? {
+      system: 'stargrunt', handle, name: snapshot.name, joinCode: snapshot.joinCode ?? null,
+      turnNumber: snapshot.turnNumber, phase: snapshot.phase, concluded: Boolean(snapshot.concluded), link,
+    } : null);
+  }, [handle, snapshot, link]);
 
   // A stored game is reopened on mount. One the server no longer has, or no longer lets this
   // device into, is forgotten rather than left to fail every action.

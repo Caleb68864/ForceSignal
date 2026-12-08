@@ -13,8 +13,8 @@ const roots: Root[] = [];
 vi.mock('react-dom/client', async (actual) => { const a = await actual<typeof import('react-dom/client')>(); return { ...a, createRoot: (...args: Parameters<typeof a.createRoot>) => { const r = a.createRoot(...args); roots.push(r); return r; } }; });
 const btn = (name: string) => screen.getAllByText(name, { selector: 'button' })[0];
 function unmount() { act(() => { for (const r of roots.splice(0)) r.unmount(); }); }
-beforeAll(async () => { localStorage.clear(); document.body.innerHTML = '<div id="app"></div>'; await import('./main.tsx'); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60000 }); unmount(); vi.resetModules(); }, 120000);
-beforeEach(() => { localStorage.clear(); get.mockReset(); post.mockReset(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
+beforeAll(async () => { localStorage.clear(); document.body.innerHTML = '<div id="app"></div>'; await import('./main.tsx'); fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60000 }); unmount(); vi.resetModules(); }, 120000);
+beforeEach(() => { window.history.replaceState(null, '', '/'); localStorage.clear(); get.mockReset(); post.mockReset(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
 afterEach(() => { unmount(); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const sess: Session = { matchId: 'match-A', participantId: 'owner', participantToken: 'token-A', joinCode: 'ROOM' };
 function snap(blue = true, red = true, phase = 'FleetSetup', version = 1): MatchSnapshot {
@@ -25,7 +25,7 @@ function snap(blue = true, red = true, phase = 'FleetSetup', version = 1): Match
 }
 async function mount(data: MatchSnapshot, guest = false) { post.mockResolvedValue(sess); get.mockResolvedValue(data); localStorage.setItem('forcesignal.session', JSON.stringify(guest ? { ...sess, participantId: 'player', participantToken: 'token-P' } : sess)); await import('./main.tsx'); await waitFor(() => expect(screen.getByTestId('next-step').textContent).toContain('Fleet setup')); post.mockClear(); }
 describe('ready and start controls', () => {
- it('test_01_a_ready_player_sees_not_ready_in_the_banner_and_the_sidebar', async () => { await mount(snap()); expect(screen.getAllByText('Not ready', { selector: 'button' }).length).toBeGreaterThanOrEqual(2); });
+ it('test_01_a_ready_player_sees_not_ready_in_the_action_bar', async () => { await mount(snap()); expect(screen.getAllByText('Not ready', { selector: 'button' })).toHaveLength(1); });
  it('test_02_not_ready_posts_is_ready_false_with_the_participant_token_header', async () => { await mount(snap()); post.mockResolvedValueOnce(snap(false)); fireEvent.click(screen.getAllByText('Not ready', { selector: 'button' })[0]); await waitFor(() => expect(post).toHaveBeenCalledWith('/api/matches/match-A/participants/me/ready', { isReady: false }, 'token-A')); });
  it('test_03_the_banner_says_you_are_ready_and_to_tap_not_ready', async () => { await mount(snap()); expect(screen.getByTestId('next-step').textContent).toContain('ready'); expect(screen.getByTestId('next-step').textContent).toContain('Not ready'); });
  it('test_04_not_ready_clears_the_button_after_the_new_snapshot_arrives', async () => { await mount(snap()); post.mockResolvedValueOnce(snap(false, true, 'FleetSetup', 2)); fireEvent.click(screen.getAllByText('Not ready', { selector: 'button' })[0]); await waitFor(() => expect(screen.queryByText('Not ready', { selector: 'button' })).toBeNull()); expect(btn('Ready')).toBeTruthy(); });
