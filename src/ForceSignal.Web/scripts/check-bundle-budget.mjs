@@ -3,9 +3,7 @@
 //
 // Two numbers, both gzip, because gzip is what a phone on venue wifi actually downloads:
 // - the entry chunk every device loads to open the app, and
-// - everything loaded later: the animated map (Pixi and the playback layer) and, since 2026-12-08,
-//   the StarGrunt and Dirtside screens, which only a table that picks that engine downloads. Moving
-//   them out took 25 kB off the entry chunk; the lazy budget grew by the same amount.
+// - everything loaded later, which today is the animated map: Pixi and the playback layer.
 // And one rule: no Pixi renderer code in the entry chunk. The animated map is a per-device choice;
 // a device that leaves it off should not pay for it. A static import of anything in
 // src/components/map/pixi from the main app would quietly break that, and this is what notices.
@@ -15,7 +13,7 @@ import { gzipSync } from 'node:zlib';
 
 const budget = {
   entryKb: 145,
-  lazyKb: 190,
+  lazyKb: 160,
 };
 
 const dist = new URL('../dist/', import.meta.url).pathname;
