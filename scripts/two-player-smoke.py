@@ -1,9 +1,9 @@
-"""Two devices, one match, played through a whole turn.
+"""Two devices, one match, played through setup and a whole turn.
 
 This is the thing the docs say has never been done since the turn structure changed: two browsers,
-two seats, hidden orders locked and revealed independently on separate devices, and the phase
-turning over live on both. Everything else is verified in isolation; this is the only check that the
-pieces fit together the way a table uses them.
+two seats, the host explicitly starts after both are ready, each device locks its orders, and the
+server reveals and moves automatically before either player closes firing. Everything else is verified
+in isolation; this is the only check that the pieces fit together the way a table uses them.
 
 Run it against a dev pair - the API on 8080 and the web dev server on 6297 - with playwright
 installed (scripts/verify.ps1 -IncludeTwoPlayer or scripts/verify.sh --include-two-player start
@@ -104,6 +104,9 @@ with sync_playwright() as pw:
     blue.wait_for_timeout(600)
     red.click("button:has-text('Ready')")
     red.wait_for_timeout(900)
+    blue.once("dialog", lambda dialog: dialog.accept())
+    blue.click("button:has-text('Start battle')")
+    blue.wait_for_timeout(900)
     phase = blue.inner_text("main >> css=strong >> nth=0")
     print(f"both ready: {phase}")
     if "ORDER ENTRY" not in phase.upper():
@@ -130,29 +133,20 @@ with sync_playwright() as pw:
         if not page.locator("[data-testid=next-step]").is_visible():
             problems.append(f"{who} has no next-step banner in order entry")
 
-    # Each side locks and reveals its own orders, from its own device and its own keys. Reveal is
-    # only offered to a side with sealed orders: here nobody plotted, so both fleets hold course, the
-    # match goes straight to movement, and there is nothing to reveal.
+    # Each side locks its own orders, from its own device and its own keys. Reveal and movement
+    # resolve automatically when the last lock arrives.
     for page, who in ((blue, "blue"), (red, "red")):
         page.click("button:has-text('Lock Fleet Orders')")
         page.wait_for_timeout(800)
     for page, who in ((blue, "blue"), (red, "red")):
-        reveal = page.locator("button:has-text('Reveal Fleet Orders')")
-        if reveal.count() > 0:
-            reveal.first.click()
-            page.wait_for_timeout(800)
+        page.wait_for_function(
+            "() => (document.querySelector('main strong')?.textContent || '').toUpperCase().includes('FIRING')",
+            timeout=15000,
+        )
     phase = blue.inner_text("main >> css=strong >> nth=0")
     print(f"orders in: {phase}")
-    if "MOVEMENT" not in phase.upper():
-        problems.append(f"expected movement once both fleets were in, got {phase!r}")
-    # Advance Turn is the host's alone; the guest is told who to wait for instead.
-    if red.locator(".side-actions button:has-text('Advance Turn')").count() != 0:
-        problems.append("red was offered Advance Turn, which only the host may press")
-
-    blue.click("button:has-text('Advance Turn')")
-    blue.wait_for_timeout(1200)
     phase = blue.inner_text("main >> css=strong >> nth=0")
-    print(f"after advance: {phase}")
+    print(f"after automatic reveal and movement: {phase}")
     if "FIRING" not in phase.upper():
         problems.append(f"expected firing, got {phase!r}")
 
@@ -162,8 +156,9 @@ with sync_playwright() as pw:
     if "FIRING" not in red_phase.upper():
         problems.append(f"red did not see the firing phase: {red_phase!r}")
 
-    # Nobody has fired, so ending the firing phase now would take both ships' shots. The host is
-    # asked first, with the ships named, and here goes ahead.
+    # Nobody has fired, so ending the firing phase now would take both ships' shots. Only the host
+    # may end firing early (the guest may advance only once firing is finished); the warning names
+    # the ships before the confirmation is accepted.
     warnings: list[str] = []
 
     def accept_warning(dialog):
@@ -175,8 +170,8 @@ with sync_playwright() as pw:
     blue.wait_for_timeout(1200)
     if not any("Not yet fired" in message and "Valiant" in message for message in warnings):
         problems.append(f"ending firing with ships still to fire gave no warning naming them: {warnings!r}")
-    print(f"turn closed: {blue.inner_text('main >> css=strong >> nth=0')}")
-    if "ORDER ENTRY" not in blue.inner_text("main >> css=strong >> nth=0").upper():
+    print(f"turn closed: {red.inner_text('main >> css=strong >> nth=0')}")
+    if "ORDER ENTRY" not in red.inner_text("main >> css=strong >> nth=0").upper():
         problems.append("the host's Advance Turn did not open the next turn")
     red.wait_for_timeout(600)
     print(f"red sees:    {red.inner_text('main >> css=strong >> nth=0')}")

@@ -8,8 +8,13 @@
  * any of this is offered.
  */
 
-import { get, post } from './api.ts';
+import { del, get, post, put } from './api.ts';
 import type { FeatureFlags, GameHandle, StarGruntGameCreated, StarGruntSnapshot } from '../types.ts';
+
+/** Opens a game from its spoken room code. */
+export function joinByCode(code: string) {
+  return post<GameHandle>('/api/stargrunt/games/join', { joinCode: code });
+}
 
 function gameAuth(game: GameHandle) {
   return { 'X-Game-Token': game.token };
@@ -50,9 +55,19 @@ export function createGame(name: string, profile?: StarGruntRulesProfileInput) {
   return post<StarGruntGameCreated>('/api/stargrunt/games', profile ? { name, profile } : { name });
 }
 
+/** Sets or clears the rules profile before the first turn opens. */
+export function setProfile(game: GameHandle, profile: StarGruntRulesProfileInput | null) {
+  return put<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}/profile`, { profile }, undefined, gameAuth(game));
+}
+
 /** Reads a game back. */
 export function readGame(game: GameHandle) {
   return get<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}`, undefined, gameAuth(game));
+}
+
+/** Ends the game and records which device did it. */
+export function endGame(game: GameHandle, concludedBy?: string) {
+  return post<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}/end`, { concludedBy }, undefined, gameAuth(game));
 }
 
 /** Puts a unit on the table. Every die is a face count off the user's own record card. */
@@ -68,6 +83,14 @@ export function addUnit(game: GameHandle, unit: {
   weapons: { name: string; impactDie: number; isSupport: boolean; isCloseRange: boolean; supportFirepowerDie: number; neverJoinsSquadFire: boolean }[];
 }) {
   return post<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}/units`, unit, undefined, gameAuth(game));
+}
+
+export function removeUnit(game: GameHandle, unitId: string) {
+  return del<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}/units/${unitId}`, undefined, gameAuth(game));
+}
+
+export function replaceUnit(game: GameHandle, unitId: string, unit: Parameters<typeof addUnit>[1]) {
+  return put<StarGruntSnapshot>(`/api/stargrunt/games/${game.gameId}/units/${unitId}`, unit, undefined, gameAuth(game));
 }
 
 /** Opens the next turn. */

@@ -114,11 +114,16 @@ builder.Services.AddRateLimiter(options =>
             "Too many requests",
             $"Too many tries from this device in the last minute. Wait {seconds} seconds and try again."));
     };
+    // Configurable only so a browser test run, which joins a game per test from one address, can raise
+    // it on its own server; unset, it is twenty.
+    var lookupsPerMinute = int.TryParse(builder.Configuration["RateLimits:RoomCodeLookupsPerMinute"], out var lookups) && lookups > 0
+        ? lookups
+        : 20;
     options.AddPolicy(RateLimitPolicies.RoomCodeLookup, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            PermitLimit = lookupsPerMinute,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         }));

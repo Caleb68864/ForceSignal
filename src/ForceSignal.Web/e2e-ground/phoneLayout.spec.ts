@@ -60,6 +60,18 @@ test('Dirtside puts the activated platoon above the platoon list', async ({ page
   expect(await top(page, 'Activation')).toBeLessThan(await top(page, 'Platoons'));
 });
 
+test('the Join field is within the first viewport at 390x844 for both ground engines', async ({ page }) => {
+  for (const engine of ['StarGrunt II', 'Dirtside II']) {
+    await openEngine(page, engine);
+    const code = page.getByLabel('Join a game').getByLabel('Game code');
+    await expect(code).toBeVisible();
+    const box = await code.boundingBox();
+    if (!box) throw new Error(`${engine} Game code field has no bounding box`);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    await page.reload();
+  }
+});
+
 test('a Full Thrust ship card lays its readouts out three across', async ({ page, request }) => {
   await openSeededMatch(page, request);
   const readouts = page.locator('article.ship-card .ship-readouts').first().locator(':scope > div');

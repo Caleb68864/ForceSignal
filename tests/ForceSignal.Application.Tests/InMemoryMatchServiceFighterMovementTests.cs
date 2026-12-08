@@ -88,9 +88,10 @@ public sealed class InMemoryMatchServiceFighterMovementTests
         var table = FighterMoveTable.Build();
 
         table.Declare(table.OwnerToken);
-        var snapshot = table.Declare(table.OpponentToken);
+        table.Declare(table.OpponentToken);
+        var snapshot = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
-        Assert.Equal("Movement", snapshot.Phase);
+        Assert.Equal("Firing", snapshot.Phase);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public sealed class InMemoryMatchServiceFighterMovementTests
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
 
-        var firing = table.AdvanceTurn();
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var group = firing.Ships.Single(ship => ship.Id == table.GroupId);
         Assert.Equal(20m, group.PositionX);
@@ -117,7 +118,7 @@ public sealed class InMemoryMatchServiceFighterMovementTests
         table.Fly(x: 24, y: 36);
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
-        table.AdvanceTurn();
+        TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
         table.AdvanceTurn();
 
         var result = table.Fly(x: 28, y: 32);
@@ -131,7 +132,7 @@ public sealed class InMemoryMatchServiceFighterMovementTests
         var table = FighterMoveTable.Build();
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
-        table.AdvanceTurn();
+        TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var error = Assert.Throws<InvalidOperationException>(() => table.Fly(x: 24, y: 36));
 
@@ -174,6 +175,7 @@ public sealed class InMemoryMatchServiceFighterMovementTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             return new FighterMoveTable(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, cruiser.Id, group.Id);
         }

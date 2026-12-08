@@ -247,12 +247,13 @@ public sealed class InMemoryMatchServiceThresholdTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             var hold = new MovementOrder(0, 0, TurnDirection.None);
             service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, hold, "b"));
             service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, hold, "r"));
             service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, hold, "b"));
             service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, hold, "r"));
-            service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+            TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
             return new ThresholdTable(service, dice, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, attacker.Id, target.Id, weaponId);
         }

@@ -562,7 +562,7 @@ describe('joining by invite link', () => {
 
   it('says what to check when the code is wrong, as an alert beside the field', async () => {
     const { ApiRequestError } = await import('./lib/api.ts');
-    post.mockRejectedValue(new ApiRequestError('Match was not found.', 404));
+    get.mockRejectedValue(new ApiRequestError('Match was not found.', 404));
     await import('./main.tsx');
 
     fireEvent.change(await screen.findByLabelText('Room code'), { target: { value: 'PIVOT-VIOLET' } });
@@ -904,7 +904,7 @@ describe('host-only controls on a guest\'s screen (playtest m13)', () => {
     expect(screen.queryByText('Set Table', { selector: 'button' })).toBeNull();
     expect(screen.queryByText('Set Limit', { selector: 'button' })).toBeNull();
     expect((screen.getByLabelText('Width') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/The host sets the rules profile for this match\./)).toBeTruthy();
+    expect(await screen.findByText(/The host sets the rules profile for this match\./)).toBeTruthy();
   });
 });
 

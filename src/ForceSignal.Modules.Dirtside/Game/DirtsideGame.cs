@@ -128,6 +128,28 @@ public sealed partial record DirtsideGame : IDirtsideBoard
         };
     }
 
+    /// <summary>Takes a platoon off the table while the roster is open.</summary>
+    /// <param name="id">The platoon to remove.</param>
+    /// <returns>The game with the platoon removed.</returns>
+    /// <exception cref="ArgumentException">No such platoon is on the table.</exception>
+    /// <exception cref="InvalidOperationException">The first turn has begun.</exception>
+    public DirtsideGame WithoutUnit(UnitId id)
+    {
+        if (!Units.TryGetValue(id, out var platoon))
+        {
+            throw new ArgumentException($"There is no platoon called '{id}' on the table.", nameof(id));
+        }
+
+        if (Session.TurnNumber > 0)
+        {
+            throw new InvalidOperationException(
+                $"The game has begun, so nothing can be taken off the table: {platoon.Name} would restart turn {Session.TurnNumber} from nothing.");
+        }
+
+        var units = Units.Remove(id);
+        return this with { Units = units, Statuses = Statuses.Remove(id), Session = SessionForRoster(units) };
+    }
+
     /// <summary>Replaces a platoon's status.</summary>
     /// <param name="unit">The platoon.</param>
     /// <param name="edit">What to change about it.</param>

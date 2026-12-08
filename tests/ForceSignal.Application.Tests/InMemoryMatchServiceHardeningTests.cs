@@ -335,7 +335,8 @@ public sealed class InMemoryMatchServiceHardeningTests
         var owner = service.CreateMatch(new CreateMatchRequest("Blue", "Null Order", Rules: TestRules.Invented));
         var fleet = service.CreateFleet(owner.MatchId, new CreateFleetRequest(owner.ParticipantToken, "Blue", null)).Fleets.Single();
         var ship = service.CreateShip(fleet.Id, Ship(owner.ParticipantToken, "Valiant")).Ships.Single();
-        Assert.Equal("OrderEntry", service.SetReady(owner.MatchId, owner.ParticipantToken, true).Phase);
+        service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        Assert.Equal("OrderEntry", TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken).Phase);
 
         // The contract says the order is required, but a JSON null binds to it all the same. Each
         // of the three routes that read one used to fall over inside the rules; each now refuses.

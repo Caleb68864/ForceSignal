@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { fromGameCode, toGameCode } from './groundShare.ts';
+import { fromGameCode, looksLikeRoomCode, toGameCode } from './groundShare.ts';
 
 const game = { gameId: '0f8fad5b-d9cb-469f-a165-70867728950e', token: 'a'.repeat(64) };
 
 describe('the code that opens a ground game on another device', () => {
+  it('test_02_looksLikeRoomCode_accepts_words_with_any_separator_and_an_optional_number_and_rejects_long_codes', () => {
+    for (const code of ['cobalt raven nova iron', 'cobalt-raven-nova-iron', 'cobalt.raven.nova.iron', 'cobalt_raven_nova_iron', 'cobalt raven nova iron 12']) {
+      expect(looksLikeRoomCode(code)).toBe(true);
+    }
+    expect(looksLikeRoomCode('cobalt raven nova')).toBe(false);
+    expect(looksLikeRoomCode(`${game.gameId}:${game.token}`)).toBe(false);
+  });
   it('reads back the game it was written from', () => {
     expect(fromGameCode(toGameCode(game))).toEqual(game);
   });

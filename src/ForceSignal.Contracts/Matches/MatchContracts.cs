@@ -763,14 +763,15 @@ public sealed record OrdnanceMarkerDto(
     int MaxRange,
     string Status);
 
-/// <summary>Claims an unclaimed seat in a restored match.</summary>
+/// <summary>Claims an unclaimed seat in a restored match or takes back a claimed seat while it is offline.</summary>
 /// <param name="DisplayName">Name the claiming device shows for the seat.</param>
 /// <param name="JoinCode">
 /// The room code, which is what proves the claimer belongs at this table. A returning player has
 /// it - it is how they got here - while a match id alone proves nothing, since the id is handed out
 /// by the room-code lookup and echoed in every notification.
 /// </param>
-public sealed record ClaimSeatRequest(string DisplayName, string? JoinCode = null);
+/// <param name="CallerToken">Token of a seat the calling device already holds in this match, if any.</param>
+public sealed record ClaimSeatRequest(string DisplayName, string? JoinCode = null, string? CallerToken = null);
 
 /// <summary>An unclaimed or claimed seat in a restored match.</summary>
 /// <param name="ParticipantId">Participant id preserved from the restored snapshot.</param>
@@ -779,13 +780,15 @@ public sealed record ClaimSeatRequest(string DisplayName, string? JoinCode = nul
 /// <param name="IsClaimed">True once a device has taken this seat.</param>
 /// <param name="FleetCount">Fleets that follow this seat.</param>
 /// <param name="ShipCount">Ships across this seat's fleets.</param>
+/// <param name="IsOnline">True while at least one hub connection is following the match under this seat's token; an online seat cannot be taken over.</param>
 public sealed record MatchSeatDto(
     Guid ParticipantId,
     string DisplayName,
     string Role,
     bool IsClaimed,
     int FleetCount,
-    int ShipCount);
+    int ShipCount,
+    bool IsOnline = false);
 
 /// <summary>Result of restoring a match from an exported snapshot.</summary>
 /// <param name="MatchId">Newly issued match id for the restored match.</param>
@@ -808,7 +811,8 @@ public sealed record MatchRestoredResponse(
 /// <param name="MatchId">Match the room code refers to.</param>
 /// <param name="JoinCode">Normalized room code.</param>
 /// <param name="HasUnclaimedSeats">True when the match was restored and still has seats to claim.</param>
-public sealed record MatchIdentityDto(Guid MatchId, string JoinCode, bool HasUnclaimedSeats);
+/// <param name="HasOfflineSeats">True when a claimed seat has no device connected and can be taken back with the room code.</param>
+public sealed record MatchIdentityDto(Guid MatchId, string JoinCode, bool HasUnclaimedSeats, bool HasOfflineSeats = false);
 
 /// <summary>One chronological battle log entry.</summary>
 public sealed record MatchLogEntryDto(

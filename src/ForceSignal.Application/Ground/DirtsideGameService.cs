@@ -20,8 +20,23 @@ public interface IDirtsideGameService : IGroundGameService
     /// <summary>Starts a game.</summary>
     DirtsideGameCreatedResponse CreateGame(CreateDirtsideGameRequest request);
 
+    /// <summary>Opens a game by its room code.</summary>
+    GroundGameJoinedResponse JoinByCode(string joinCode);
+
+    /// <summary>Sets or clears the rules profile before the first turn opens.</summary>
+    DirtsideSnapshotDto SetProfile(Guid gameId, SetDirtsideProfileRequest request);
+
+    /// <summary>Ends a game without calculating a winner.</summary>
+    DirtsideSnapshotDto EndGame(Guid gameId, EndGroundGameRequest request);
+
     /// <summary>Puts a platoon on the table.</summary>
     DirtsideSnapshotDto AddPlatoon(Guid gameId, AddDirtsidePlatoonRequest request);
+
+    /// <summary>Removes a platoon while the roster is open.</summary>
+    DirtsideSnapshotDto RemovePlatoon(Guid gameId, string unitId);
+
+    /// <summary>Replaces a platoon while the roster is open.</summary>
+    DirtsideSnapshotDto ReplacePlatoon(Guid gameId, string unitId, AddDirtsidePlatoonRequest request);
 
     /// <summary>Reads a game without changing it.</summary>
     DirtsideSnapshotDto GetSnapshot(Guid gameId);
@@ -134,6 +149,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
     private readonly IMatchStore _store;
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, Held> _games = [];
+    private readonly Dictionary<string, Guid> _joinCodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SkippedSave> _skippedSaves = [];
 
     /// <summary>
@@ -205,7 +221,11 @@ public sealed class DirtsideGameService : IDirtsideGameService
                     isDefault,
                     _pot(composition),
                     ReadStoredProfile(row.Settings),
-                    ReadStoredLogStart(row.Settings));
+                    ReadStoredLogStart(row.Settings),
+                    ReadStoredConclusion(row.Settings),
+                    RoomCodes.FromId(saved.MatchId),
+                    OrderedUnits: [.. DirtsideGameSerialization.Restore(row.Game).Units.Keys.Select(id => id.Value)]);
+                _joinCodes[_games[saved.MatchId].JoinCode] = saved.MatchId;
             }
 #pragma warning disable CA1031 // Every failure is the same failure here: this row does not load.
             catch (Exception ex)
@@ -231,6 +251,14 @@ public sealed class DirtsideGameService : IDirtsideGameService
         {
             EvictIdleGames();
             var id = Guid.NewGuid();
+            var joinCode = RoomCodes.FromId(id);
+            for (var attempt = 0; _joinCodes.ContainsKey(joinCode) && attempt < 32; attempt++)
+            {
+                id = Guid.NewGuid();
+                joinCode = RoomCodes.FromId(id);
+            }
+            if (_joinCodes.ContainsKey(joinCode))
+                throw new InvalidOperationException("No room code could be allocated. Close some finished games and try again.");
             var held = new Held(
                 DirtsideGame.Create(name),
                 1,
@@ -239,10 +267,43 @@ public sealed class DirtsideGameService : IDirtsideGameService
                 composition,
                 isDefault,
                 _pot(composition),
-                profile);
+                profile,
+                JoinCode: joinCode);
             _games[id] = held;
+            _joinCodes[held.JoinCode] = id;
             Persist(id, held);
             return new DirtsideGameCreatedResponse(id, ToSnapshot(id, held), held.Token);
+        }
+    }
+
+    /// <inheritdoc />
+    public DirtsideSnapshotDto SetProfile(Guid gameId, SetDirtsideProfileRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var profile = DirtsideRulesProfileMapping.FromRequest(request.Profile);
+        (ChitPotComposition Composition, bool IsBuiltInDefault)? pot = request.ChitPot is null
+            ? null
+            : (DirtsideChitPotMapping.FromDto(request.ChitPot), false);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            if (held.Game.Session.TurnNumber > 0)
+                throw new InvalidOperationException("The numbers are settled once the first turn opens.");
+
+            var conflicts = profile.LeadershipValues.IsEntered
+                ? held.UnitOrder.Select(id => held.Game.Units[new UnitId(id)])
+                    .Where(unit => unit.LeadershipValue is { } value && LeadershipRefusal(value, profile.LeadershipValues, unit.Name) is not null)
+                    .Select(unit => $"{unit.Name} ({unit.LeadershipValue})")
+                    .ToArray()
+                : [];
+            if (conflicts.Length > 0)
+                throw new InvalidOperationException($"These units' Leadership Values are outside the range you entered: {string.Join(", ", conflicts)}. Change the units or the range.");
+
+            _games[gameId] = pot is { } replacement
+                ? held with { Profile = profile, Composition = replacement.Composition, ChitPotIsBuiltInDefault = replacement.IsBuiltInDefault, Pot = _pot(replacement.Composition) }
+                : held with { Profile = profile };
+            return Store(gameId, held.Game);
         }
     }
 
@@ -266,6 +327,20 @@ public sealed class DirtsideGameService : IDirtsideGameService
     }
 
     /// <inheritdoc />
+    public DirtsideSnapshotDto EndGame(Guid gameId, EndGroundGameRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            if (held.Concluded is not null) throw new InvalidOperationException("This game has already been ended.");
+            var label = string.IsNullOrWhiteSpace(request.ConcludedBy) ? "a device" : GroundGameGuards.Truncate(request.ConcludedBy);
+            _games[gameId] = held with { Concluded = new GroundConcludedDto(DateTimeOffset.UtcNow, label) };
+            return Store(gameId, held.Game.WithLog($"Game ended by {label}."));
+        }
+    }
+
+    /// <inheritdoc />
     public DirtsideSnapshotDto AddPlatoon(Guid gameId, AddDirtsidePlatoonRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -273,6 +348,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             GroundGameGuards.RequireRoom(held.Game.Units.Count, GroundGameGuards.MaxUnitsPerGame, "platoons");
             var platoon = ToDefinition(request, held.Profile.LeadershipValues, held.Composition.Count);
             if (held.Game.HasUnit(platoon.Id))
@@ -280,11 +356,55 @@ public sealed class DirtsideGameService : IDirtsideGameService
                 throw new InvalidOperationException($"There is already a platoon called '{platoon.Id}' in this game.");
             }
 
+            _games[gameId] = held with { OrderedUnits = [.. held.UnitOrder, platoon.Id.Value] };
             return Store(gameId, held.Game.WithUnit(platoon));
         }
     }
 
     /// <inheritdoc />
+    public DirtsideSnapshotDto RemovePlatoon(Guid gameId, string unitId)
+    {
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            var id = new UnitId(unitId);
+            if (!held.Game.HasUnit(id)) throw new NotFoundException("Unit was not found.");
+            _games[gameId] = held with { OrderedUnits = [.. held.UnitOrder.Where(unit => unit != id.Value)] };
+            return Store(gameId, held.Game.WithoutUnit(id));
+        }
+    }
+
+    /// <inheritdoc />
+    public DirtsideSnapshotDto ReplacePlatoon(Guid gameId, string unitId, AddDirtsidePlatoonRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            var id = new UnitId(unitId);
+            if (!held.Game.HasUnit(id)) throw new NotFoundException("Unit was not found.");
+            var removed = held.Game.WithoutUnit(id);
+            var platoon = ToDefinition(request with { Id = unitId }, held.Profile.LeadershipValues, held.Composition.Count);
+            GroundGameGuards.RequireRoom(removed.Units.Count, GroundGameGuards.MaxUnitsPerGame, "platoons");
+            return Store(gameId, removed.WithUnit(platoon));
+        }
+    }
+
+    /// <inheritdoc />
+    public GroundGameJoinedResponse JoinByCode(string joinCode)
+    {
+        lock (_gate)
+        {
+            var normalized = RoomCodes.Normalize(joinCode);
+            if (string.IsNullOrWhiteSpace(normalized) || !_joinCodes.TryGetValue(normalized, out var gameId))
+                throw new NotFoundException("That room code does not open a game on this server.");
+            var held = Find(gameId);
+            return new GroundGameJoinedResponse(gameId, held.Token);
+        }
+    }
+
     public DirtsideSnapshotDto GetSnapshot(Guid gameId)
     {
         lock (_gate)
@@ -356,6 +476,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             var firing = held.Game.Session.CurrentFrame?.Unit
                 ?? throw new InvalidOperationException("Nothing is activated, so nothing can fire.");
             GroundGameGuards.RequireAtMost(request.StandIds?.Count ?? 0, GroundGameGuards.MaxMembersPerUnit, "stands");
@@ -424,6 +545,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             var game = held.Game;
             var firing = game.Session.CurrentFrame?.Unit
                 ?? throw new InvalidOperationException("Nothing is activated, so nothing can fire.");
@@ -505,7 +627,9 @@ public sealed class DirtsideGameService : IDirtsideGameService
     {
         lock (_gate)
         {
-            var outcome = command(Find(gameId).Game);
+            var held = Find(gameId);
+            RequireOpen(held);
+            var outcome = command(held.Game);
             return outcome.IsAllowed
                 ? Store(gameId, outcome.Value!)
                 : throw new InvalidOperationException(outcome.Reason);
@@ -532,6 +656,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             var outcome = command(held.Game, held);
             return outcome.IsAllowed
                 ? Store(gameId, outcome.Value!)
@@ -574,6 +699,12 @@ public sealed class DirtsideGameService : IDirtsideGameService
         return ToSnapshot(gameId, held);
     }
 
+    private static void RequireOpen(Held held)
+    {
+        if (held.Concluded is { } concluded)
+            throw new InvalidOperationException($"This game was ended by {concluded.ConcludedBy}. Nothing more can be played.");
+    }
+
     private void Persist(Guid gameId, Held held) =>
         _store.Save(
             gameId,
@@ -598,7 +729,8 @@ public sealed class DirtsideGameService : IDirtsideGameService
             new StoredSettings(
                 DirtsideChitPotMapping.ToDto(held.Composition, held.ChitPotIsBuiltInDefault),
                 held.Profile.IsBlank ? null : DirtsideRulesProfileMapping.ToDto(held.Profile),
-                held.LogStart),
+                held.LogStart,
+                held.Concluded),
             SettingsJson);
 
     /// <summary>How many log lines this game has dropped off the front, or 0 when the row does not say.</summary>
@@ -617,6 +749,18 @@ public sealed class DirtsideGameService : IDirtsideGameService
     /// <summary>Reads the settings back, or nothing when the row carried none.</summary>
     private static StoredSettings? ReadSettings(string? settings) =>
         string.IsNullOrWhiteSpace(settings) ? null : JsonSerializer.Deserialize<StoredSettings>(settings, SettingsJson);
+
+    private static GroundConcludedDto? ReadStoredConclusion(string? settings)
+    {
+        try
+        {
+            return ReadSettings(settings)?.Concluded;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Reads a stored row's chit pot, falling back the way a row that carries no settings does.
@@ -711,7 +855,7 @@ public sealed class DirtsideGameService : IDirtsideGameService
         foreach (var gameId in stale)
         {
             // Gone on purpose, so the stored copy goes too; otherwise the next restart undoes it.
-            _games.Remove(gameId);
+            if (_games.Remove(gameId, out var evicted)) _joinCodes.Remove(evicted.JoinCode);
             _store.Remove(gameId);
         }
 
@@ -787,9 +931,12 @@ public sealed class DirtsideGameService : IDirtsideGameService
     /// </remarks>
     private static int? Leadership(int? value, LeadershipRange range, string platoonName) =>
         value is null ? null
-        : range.WhyRefused(value.Value, platoonName) is { } refusal
+        : LeadershipRefusal(value.Value, range, platoonName) is { } refusal
             ? throw new InvalidOperationException(refusal)
             : value;
+
+    private static string? LeadershipRefusal(int value, LeadershipRange range, string platoonName) =>
+        range.WhyRefused(value, platoonName);
 
     /// <summary>Refuses a number of chits that this game's pot could not hand out in one draw.</summary>
     private static void RequireDrawFits(int count, int potSize, string what)
@@ -1000,7 +1147,9 @@ public sealed class DirtsideGameService : IDirtsideGameService
             // Where the first line of Log sits in the game's whole history. A screen counts what a
             // command logged as the change in LogStart + Log.Count; once the ceiling drops a line for
             // every one added, the length alone stops moving.
-            held.LogStart);
+            held.LogStart,
+            held.Concluded,
+            held.JoinCode);
     }
 
     private static DirtsideAssaultDto ToAssaultState(DirtsideAssault assault) => new(
@@ -1137,6 +1286,9 @@ public sealed class DirtsideGameService : IDirtsideGameService
     /// not an error - it is the first shot that says what is missing.
     /// </param>
     /// <param name="LogStart">How many log lines have been dropped off the front at the ceiling.</param>
+    /// <param name="Concluded">When this game ended and the device that ended it.</param>
+    /// <param name="JoinCode">The room code that opens the game.</param>
+    /// <param name="OrderedUnits">Unit identifiers in the order they were added.</param>
     private sealed record Held(
         DirtsideGame Game,
         int Version,
@@ -1146,7 +1298,13 @@ public sealed class DirtsideGameService : IDirtsideGameService
         bool ChitPotIsBuiltInDefault,
         IChitPot Pot,
         DirtsideRulesProfile Profile,
-        int LogStart = 0);
+        int LogStart = 0,
+        GroundConcludedDto? Concluded = null,
+        string JoinCode = "",
+        string[]? OrderedUnits = null)
+    {
+        public IEnumerable<string> UnitOrder => OrderedUnits ?? Game.Units.Keys.Select(id => id.Value);
+    }
 
     /// <summary>What the stored row's settings field holds for this engine.</summary>
     /// <param name="ChitPot">The pot this game draws from.</param>
@@ -1161,5 +1319,11 @@ public sealed class DirtsideGameService : IDirtsideGameService
     /// How many log lines have been dropped off the front of this game's log at the ceiling. Kept so a
     /// restart does not reset the position a screen counts new entries from.
     /// </param>
-    private sealed record StoredSettings(DirtsideChitPotDto? ChitPot, DirtsideRulesProfileDto? Profile = null, int LogStart = 0);
+    /// <param name="Concluded">When this game ended and the device that ended it.</param>
+    private sealed record StoredSettings(
+        DirtsideChitPotDto? ChitPot,
+        DirtsideRulesProfileDto? Profile = null,
+        int LogStart = 0,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        GroundConcludedDto? Concluded = null);
 }

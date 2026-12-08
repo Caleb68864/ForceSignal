@@ -44,6 +44,21 @@ public interface IMatchService
     /// <summary>Updates participant readiness during setup.</summary>
     MatchSnapshotDto SetReady(Guid matchId, string participantToken, bool isReady);
 
+    /// <summary>Removes a ship during fleet setup.</summary>
+    MatchSnapshotDto RemoveShip(Guid shipId, RemoveShipRequest request);
+
+    /// <summary>Removes a fleet during fleet setup.</summary>
+    MatchSnapshotDto RemoveFleet(Guid fleetId, RemoveFleetRequest request);
+
+    /// <summary>Updates a fleet's editable setup details.</summary>
+    MatchSnapshotDto UpdateFleet(Guid fleetId, UpdateFleetRequest request);
+
+    /// <summary>Starts the battle after setup is ready.</summary>
+    MatchSnapshotDto StartMatch(Guid matchId, StartMatchRequest request);
+
+    /// <summary>Reopens setup before play has started.</summary>
+    MatchSnapshotDto ReopenSetup(Guid matchId, ReopenSetupRequest request);
+
     /// <summary>Updates table dimensions.</summary>
     MatchSnapshotDto UpdateTable(Guid matchId, UpdateMatchTableRequest request);
 
@@ -292,7 +307,7 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             // Trimmed, as the lookup trims: a code pasted with a stray space resolved to a match
             // one call earlier and then failed to join it, which read as the server changing its
             // mind.
-            if (string.IsNullOrWhiteSpace(request.JoinCode) || !_joinCodes.TryGetValue(NormalizeJoinCode(request.JoinCode), out var matchId))
+            if (string.IsNullOrWhiteSpace(request.JoinCode) || !_joinCodes.TryGetValue(RoomCodes.Normalize(request.JoinCode), out var matchId))
             {
                 throw new NotFoundException("Room code was not found.");
             }
@@ -302,6 +317,11 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             if (match.Participants.Any(p => !p.IsClaimed))
             {
                 throw new InvalidOperationException("This match was restored from a backup. Claim your seat instead of joining.");
+            }
+
+            if (match.Phase != MatchPhase.FleetSetup)
+            {
+                throw new InvalidOperationException("This battle has started. Take back an empty seat or ask the host for a snapshot.");
             }
 
             RequireRoom(match.Participants.Count, MaxParticipantsPerMatch, "players");
@@ -387,6 +407,11 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
         {
             var match = FindMatch(matchId);
             var participant = FindParticipant(match, participantToken);
+            if (match.Phase != MatchPhase.FleetSetup)
+            {
+                throw new InvalidOperationException("Readiness only applies during fleet setup. The battle has already started.");
+            }
+
             // An over-strength force cannot declare itself ready; the owner can raise or clear the
             // limit when both sides agree to a mismatch.
             var overBy = isReady ? PointsOverLimit(match, participant.Id) : 0;
@@ -409,18 +434,16 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             }
 
             participant.IsReady = isReady;
-            // A single-device local match (one admiral tracking the table) must be able to start,
-            // so readiness gates on ships being present rather than on a second participant.
-            if (match.Phase == MatchPhase.FleetSetup && match.Participants.All(p => p.IsReady) && match.Ships.Count > 0 && match.Ships.Count >= match.Participants.Count)
-            {
-                match.Phase = MatchPhase.OrderEntry;
-                match.AddLog("Phase", match.Phase.ToString(), "All crews ready. Order entry opened.");
-                AddShipStateSnapshot(match, "Start of order entry");
-            }
-
             match.Touch("ParticipantReadyChanged");
             return ToSnapshot(match);
         }
+    }
+
+    private static void OpenOrderEntry(MatchState match)
+    {
+        match.Phase = MatchPhase.OrderEntry;
+        match.AddLog("Phase", match.Phase.ToString(), "All crews ready. Order entry opened.");
+        AddShipStateSnapshot(match, "Start of order entry");
     }
 
     public MatchSnapshotDto UpdateTable(Guid matchId, UpdateMatchTableRequest request)
@@ -648,9 +671,9 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             var participant = FindParticipant(match, request.ParticipantToken);
             var ship = FindOwnedShip(match, participant.Id, shipId);
 
-            if (match.Phase != MatchPhase.FleetSetup)
+            if (ProfilesLocked(match))
             {
-                throw new InvalidOperationException("Ship profiles are locked once play begins. Edit profiles during fleet setup.");
+                throw new InvalidOperationException("Ship profiles are locked once play begins. Edit profiles during fleet setup, or before the first order is locked.");
             }
 
             var shipState = new ShipMovementState(request.CurrentVelocity, request.CurrentCourse);
@@ -1447,7 +1470,7 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
     /// Moves order entry along once everyone with ships has finished plotting. With nothing locked
     /// there is nothing to reveal, so the turn goes straight to movement.
     /// </summary>
-    private static void AdvanceOrderEntryPhase(MatchState match)
+    private void AdvanceOrderEntryPhase(MatchState match)
     {
         var plotters = match.Participants
             .Where(p => p.IsClaimed && match.Fleets.Any(f => f.OwnerParticipantId == p.Id
@@ -1462,6 +1485,8 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
         {
             match.Phase = MatchPhase.Movement;
             match.AddLog("Phase", match.Phase.ToString(), "No orders were written; every ship holds course and speed.");
+            ResolveMovementAndOpenFiring(match);
+
             return;
         }
 
@@ -1585,6 +1610,7 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
                 {
                     match.Phase = MatchPhase.Movement;
                     match.AddLog("Phase", match.Phase.ToString(), "All movement orders revealed.");
+                    ResolveMovementAndOpenFiring(match);
                 }
 
                 match.Touch("OrderRevealFailed");
@@ -1612,6 +1638,7 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             {
                 match.Phase = MatchPhase.Movement;
                 match.AddLog("Phase", match.Phase.ToString(), "All movement orders revealed.");
+                ResolveMovementAndOpenFiring(match);
             }
             else if (match.Commitments.Values.Any(c => c.IsRevealed))
             {
@@ -1630,13 +1657,12 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
             var match = FindMatch(matchId);
             RequireBattleNotOver(match);
             var participant = FindParticipant(match, participantToken);
-            if (participant.Role != "Owner")
-            {
-                throw new UnauthorizedAccessException("Only the owner can advance the turn in this MVP.");
-            }
-
             if (match.Phase == MatchPhase.Firing)
             {
+                if (match.FiringParticipantId is not null && participant.Role != "Owner")
+                {
+                    throw new UnauthorizedAccessException("Only the host can end firing while ships are still waiting to fire.");
+                }
                 ResolvePendingThresholds(match);
 
                 // Ordnance flies at the end of the turn it was in, so its moves belong to that turn's
@@ -1670,88 +1696,25 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
                 return ToSnapshot(match);
             }
 
+            if (participant.Role != "Owner")
+            {
+                throw new UnauthorizedAccessException("Only the owner can advance the turn in this MVP.");
+            }
+
             if (match.Phase != MatchPhase.Movement || match.Commitments.Values.Any(c => !c.IsRevealed || c.Result is null))
             {
                 throw new InvalidOperationException("All valid orders must be revealed before advancing.");
             }
 
-            // Every move as it is flown, so the snapshot can show the path the table allowed rather
-            // than leave the client to walk the order's legs back from where the ship ended up -
-            // which put a hull the edge had stopped in the wrong place, drew a move for a ship that
-            // never made one, and drew nothing for a ship that drifted.
-            var resolvedMoves = new List<ResolvedMoveState>();
-            foreach (var commitment in match.Commitments.Values)
-            {
-                var ship = match.Ships.Single(s => s.Id == commitment.ShipId);
-                if (IsDestroyed(ship))
-                {
-                    match.AddLog("Movement", match.Phase.ToString(), $"{DescribeShip(match, ship)} was destroyed before movement resolved; its order was discarded.");
-                    continue;
-                }
-
-                var startingVelocity = ship.CurrentVelocity;
-                var startingCourse = ship.CurrentCourse;
-                var startingX = ship.PositionX;
-                var startingY = ship.PositionY;
-                var (path, clamped) = WalkPath(ship.PositionX, ship.PositionY, commitment.Result!, match.TableWidth, match.TableDepth);
-                ship.CurrentVelocity = commitment.Result!.EndingVelocity;
-                ship.CurrentCourse = commitment.Result.EndingCourse;
-                (ship.PositionX, ship.PositionY) = path[^1];
-                resolvedMoves.Add(new ResolvedMoveState(
-                    ship.Id,
-                    startingVelocity,
-                    startingCourse,
-                    ship.CurrentVelocity,
-                    ship.CurrentCourse,
-                    commitment.Result.Segments is { Count: > 0 } segments ? segments : [new MovementSegment(commitment.Result.EndingCourse, commitment.Result.EndingVelocity)],
-                    [.. path.Select(point => new ResolvedPoint(point.X, point.Y))],
-                    clamped,
-                    Drifted: false));
-                var order = commitment.RevealedOrder!;
-                match.AddLog("Movement", match.Phase.ToString(), $"{DescribeShip(match, ship)} plotted dV {order.VelocityDelta}, helm {DescribeTurnSequence(order)}; moved v{startingVelocity}/c{startingCourse} to v{ship.CurrentVelocity}/c{ship.CurrentCourse}, position {startingX:0.#},{startingY:0.#} to {ship.PositionX:0.#},{ship.PositionY:0.#}.{PositionEdgeNote(ship, match)}");
-            }
-
-            // A ship with no order written keeps the course and speed it already had, and still
-            // travels its full velocity.
-            foreach (var shipId in DriftingShipIds(match))
-            {
-                var ship = match.Ships.Single(s => s.Id == shipId);
-                var startingX = ship.PositionX;
-                var startingY = ship.PositionY;
-                bool clamped;
-                (ship.PositionX, ship.PositionY, clamped) = StepPosition(ship.PositionX, ship.PositionY, ship.CurrentVelocity, ship.CurrentCourse, match.TableWidth, match.TableDepth);
-                resolvedMoves.Add(new ResolvedMoveState(
-                    ship.Id,
-                    ship.CurrentVelocity,
-                    ship.CurrentCourse,
-                    ship.CurrentVelocity,
-                    ship.CurrentCourse,
-                    [new MovementSegment(ship.CurrentCourse, ship.CurrentVelocity)],
-                    [new ResolvedPoint(startingX, startingY), new ResolvedPoint(ship.PositionX, ship.PositionY)],
-                    clamped,
-                    Drifted: true));
-                match.AddLog(
-                    "Movement",
-                    match.Phase.ToString(),
-                    $"{DescribeShip(match, ship)} had no order and held course: v{ship.CurrentVelocity}/c{ship.CurrentCourse}, position {startingX:0.#},{startingY:0.#} to {ship.PositionX:0.#},{ship.PositionY:0.#}.{PositionEdgeNote(ship, match)}");
-            }
-
-            match.ResolvedMoves = resolvedMoves;
-            match.AddEvent(new TurnEventState(TurnEventKinds.MovementResolved));
-
-            // Salvo missiles strike at the end of movement, before anyone opens fire.
-            ResolveSalvoMissiles(match);
-
-            match.Phase = MatchPhase.Firing;
-            match.AddLog("Phase", match.Phase.ToString(), $"Turn {match.TurnNumber} firing phase opened.");
-            match.ActivatedShipIds.Clear();
-            RollFiringInitiative(match);
-            AddShipStateSnapshot(match, "Start of firing phase");
-            AddNoFireTelemetry(match);
+            ResolveMovementAndOpenFiring(match);
             match.Touch("TurnAdvanced");
             return ToSnapshot(match);
         }
     }
+
+    private static bool ProfilesLocked(MatchState match) =>
+        match.Phase != MatchPhase.FleetSetup
+        && (match.Phase != MatchPhase.OrderEntry || match.TurnNumber != 1 || match.Commitments.Count > 0);
 
     private MatchState FindMatch(Guid matchId)
     {
@@ -1958,76 +1921,7 @@ public sealed partial class InMemoryMatchService(Func<int, int>? rollDie = null,
         return marker;
     }
 
-    /// <summary>
-    /// Words a room code is built from. A code is read aloud across a table, so the list is all
-    /// short, unambiguous, distinctly-sounding words - no near-homophones, and nothing that reads
-    /// the same over a noisy room. Sixty-four words in <see cref="JoinCodeWordSlots"/> slots is
-    /// 16,777,216 codes; see <see cref="CreateJoinCode"/> for why that number matters.
-    /// </summary>
-    /// <remarks>
-    /// Adding a word is safe; removing or reordering one is not, because a code already read aloud
-    /// at a table has to keep working. The list is only ever appended to.
-    /// </remarks>
-    private static readonly string[] JoinCodeWords =
-    [
-        "BLUE", "COMET", "SEVEN", "IRON", "ORBIT", "NOVA", "VECTOR", "LANCE",
-        "DRIFT", "EMBER", "AXIS", "BRAVO", "CINDER", "DELTA", "ECHO", "FLARE",
-        "GAMMA", "HELIX", "INDIGO", "JUNO", "KILO", "LUMEN", "MERIDIAN", "NADIR",
-        "OSPREY", "PULSAR", "QUASAR", "RAVEN", "SIGMA", "TALON", "UMBRA", "ZENITH",
-        "ANCHOR", "BEACON", "CANYON", "COBALT", "CRIMSON", "DAGGER", "EAGLE", "FALCON",
-        "GRANITE", "HARBOR", "JASPER", "KESTREL", "LOTUS", "MAGNET", "MARBLE", "MONSOON",
-        "ONYX", "PHOENIX", "PIVOT", "RIVER", "RUBY", "SABLE", "SUMMIT", "TEMPO",
-        "THUNDER", "TOPAZ", "VIOLET", "WALNUT", "WILLOW", "YONDER", "ZEBRA", "CASTLE",
-    ];
-
-    /// <summary>
-    /// How many words a room code is made of.
-    /// </summary>
-    /// <remarks>
-    /// Four rather than three. The code is the only thing standing between a stranger and a seat, so
-    /// the size of the space it is drawn from is a security property, not a formatting choice: three
-    /// slots out of thirty-two words is 32,768 codes, and a server holding a few hundred live matches
-    /// is then one that a script walking the space finds a seat in on the order of a hundred tries.
-    /// Widening the list to sixty-four and taking a fourth word costs one more syllable to say across
-    /// a table and buys five hundred times the space, which puts guessing back out of reach of the
-    /// rate limit in front of it.
-    /// </remarks>
-    private const int JoinCodeWordSlots = 4;
-
-    /// <summary>
-    /// Mints an unused room code. The code is the only thing standing between a stranger and a
-    /// seat at the table, so the words are drawn from a cryptographic source rather than
-    /// <see cref="Random"/> - a predictable sequence would let one code disclose the next.
-    /// Generation is bounded: after enough collisions the code takes a numeric suffix, so a busy
-    /// server degrades into longer codes instead of spinning forever.
-    /// </summary>
-    private string CreateJoinCode()
-    {
-        for (var attempt = 0; attempt < 64; attempt++)
-        {
-            var code = string.Join("-", Enumerable.Range(0, JoinCodeWordSlots)
-                .Select(_ => JoinCodeWords[System.Security.Cryptography.RandomNumberGenerator.GetInt32(JoinCodeWords.Length)]));
-            if (!_joinCodes.ContainsKey(code))
-            {
-                return code;
-            }
-        }
-
-        // The word space is crowded. Fall back to a suffixed code, which is still readable aloud
-        // and cannot collide for long.
-        for (var attempt = 0; attempt < 1024; attempt++)
-        {
-            var code = string.Join("-", Enumerable.Range(0, JoinCodeWordSlots)
-                .Select(_ => JoinCodeWords[System.Security.Cryptography.RandomNumberGenerator.GetInt32(JoinCodeWords.Length)]))
-                + "-" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(100, 1000);
-            if (!_joinCodes.ContainsKey(code))
-            {
-                return code;
-            }
-        }
-
-        throw new InvalidOperationException("No room code could be allocated. Close some finished matches and try again.");
-    }
+    private string CreateJoinCode() => RoomCodes.Create(code => _joinCodes.ContainsKey(code));
 
     /// <summary>Points a participant's fleets exceed the match limit by, or zero when inside it.</summary>
     private static int PointsOverLimit(MatchState match, Guid participantId)

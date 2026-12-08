@@ -120,17 +120,14 @@ public sealed class FireRefusalPushTests : IAsyncLifetime
 
         // Then a change that is pushed, so the absence of a push before it is seen rather than
         // waited out: the first push red hears has to be this one.
-        using var ready = new HttpRequestMessage(HttpMethod.Post, $"/api/matches/{table.MatchId}/participants/me/ready")
-        {
-            Content = JsonContent.Create(new ReadyRequest(true)),
-        };
-        ready.Headers.Add("X-Participant-Token", table.BlueToken);
-        using var fence = await client.SendAsync(ready);
-        fence.EnsureSuccessStatusCode();
+        using var fence = new HttpRequestMessage(HttpMethod.Post, $"/api/matches/{table.MatchId}/turns/current/advance");
+        fence.Headers.Add("X-Participant-Token", table.BlueToken);
+        using var responseToFence = await client.SendAsync(fence);
+        responseToFence.EnsureSuccessStatusCode();
 
         using var timeout = new CancellationTokenSource(Patience);
         var first = await redPushes.Reader.ReadAsync(timeout.Token);
-        Assert.Equal("ParticipantReadyChanged", first.Reason);
+        Assert.Equal("TurnAdvanced", first.Reason);
     }
 
     /// <summary>
@@ -156,9 +153,9 @@ public sealed class FireRefusalPushTests : IAsyncLifetime
             Weapons: [new WeaponMountDto(redMount, "Red Battery", 2, 36, [FiringArc.Fore])]));
         _service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         _service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        StartBattle(_service, owner.MatchId, owner.ParticipantToken);
         _service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(owner.ParticipantToken));
         _service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(opponent.ParticipantToken));
-        _service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
 
         // A snapshot from before turn order was exported, restored with no seat claimed.
         var restored = _service.RestoreMatch(
@@ -173,6 +170,14 @@ public sealed class FireRefusalPushTests : IAsyncLifetime
             ships.Single(s => s.Name == "Blue Lead").Id,
             ships.Single(s => s.Name == "Red Lead").Id,
             ships.Single(s => s.Name == "Blue Lead").Weapons.Single().Id);
+    }
+
+    private static void StartBattle(InMemoryMatchService service, Guid id, string token)
+    {
+        if (service.GetSnapshot(id).Phase == "FleetSetup")
+        {
+            service.StartMatch(id, new StartMatchRequest(token));
+        }
     }
 
     private async Task<HubConnection> Connect()

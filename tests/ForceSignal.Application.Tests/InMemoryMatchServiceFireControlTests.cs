@@ -222,6 +222,7 @@ public sealed class InMemoryMatchServiceFireControlTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             var hold = new MovementOrder(0, 0, TurnDirection.None);
             var crews = new List<(string Token, Guid ShipId)> { (owner.ParticipantToken, attacker.Id) };
             if (consort is not null)
@@ -240,7 +241,7 @@ public sealed class InMemoryMatchServiceFireControlTests
                 service.RevealOrder(owner.MatchId, new RevealOrderRequest(token, shipId, hold, shipId.ToString()));
             }
 
-            service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+            TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
             return new FireControlTable(
                 service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken,

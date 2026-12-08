@@ -19,7 +19,7 @@ public sealed class InMemoryMatchServiceDriftTests
         var snapshot = table.Declare(table.OpponentToken);
 
         // Nothing was locked, so there is nothing to reveal.
-        Assert.Equal("Movement", snapshot.Phase);
+        Assert.Equal("Firing", snapshot.Phase);
         Assert.Contains(snapshot.MatchLog, entry => entry.Message.Contains("every ship holds course and speed", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -30,7 +30,7 @@ public sealed class InMemoryMatchServiceDriftTests
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
 
-        var firing = table.AdvanceTurn();
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         // Course 6 runs down the table, so eight velocity carries the hull eight units in y.
         var drifter = firing.Ships.Single(ship => ship.Id == table.DrifterId);
@@ -54,8 +54,8 @@ public sealed class InMemoryMatchServiceDriftTests
         Assert.Equal("OrdersLocked", table.Snapshot().Phase);
 
         table.Reveal(table.OwnerToken, table.HelmsmanId, new MovementOrder(-2, 2, TurnDirection.Starboard));
-        Assert.Equal("Movement", table.Snapshot().Phase);
-        var firing = table.AdvanceTurn();
+        Assert.Equal("Firing", table.Snapshot().Phase);
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var helmsman = firing.Ships.Single(ship => ship.Id == table.HelmsmanId);
         Assert.Equal(2, helmsman.CurrentCourse);
@@ -71,7 +71,7 @@ public sealed class InMemoryMatchServiceDriftTests
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
 
-        var firing = table.AdvanceTurn();
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var drifter = firing.Ships.Single(ship => ship.Id == table.DrifterId);
         Assert.Equal(20m, drifter.PositionX);
@@ -96,7 +96,7 @@ public sealed class InMemoryMatchServiceDriftTests
         var table = DriftTable.Build();
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
-        table.AdvanceTurn();
+        TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         // Close out the firing phase to reach the next turn's order entry.
         var nextTurn = table.AdvanceTurn();
@@ -111,7 +111,7 @@ public sealed class InMemoryMatchServiceDriftTests
         var table = DriftTable.Build();
         table.Declare(table.OwnerToken);
         table.Declare(table.OpponentToken);
-        table.AdvanceTurn();
+        TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var error = Assert.Throws<InvalidOperationException>(() => table.Declare(table.OwnerToken));
 
@@ -148,6 +148,7 @@ public sealed class InMemoryMatchServiceDriftTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             return new DriftTable(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, helmsman.Id, drifter.Id);
         }

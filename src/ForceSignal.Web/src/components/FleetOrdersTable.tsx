@@ -11,12 +11,16 @@ export function FleetOrdersTable({
   ships,
   drafts,
   orderStatuses,
+  canReplot,
+  changedShipIds,
   onDraftChange,
   onCopyToFleet,
 }: {
   ships: Ship[];
   drafts: Record<string, DraftOrder>;
   orderStatuses: OrderStatus[];
+  canReplot: boolean;
+  changedShipIds: ReadonlySet<string>;
   onDraftChange: (shipId: string, patch: Partial<DraftOrder>) => void;
   onCopyToFleet: (shipId: string) => void;
 }) {
@@ -49,26 +53,26 @@ export function FleetOrdersTable({
               <tr key={ship.id}>
                 <th scope="row">
                   {ship.name}
-                  <small>{locked ? 'Locked' : `v${ship.currentVelocity} c${ship.currentCourse}`}</small>
+                  <small>{locked ? (changedShipIds.has(ship.id) ? 'Changed: lock again' : 'Locked') : `v${ship.currentVelocity} c${ship.currentCourse}`}</small>
                 </th>
                 <td>
                   <div className="fleet-orders-step">
-                    <button type="button" className="ghost" disabled={locked} aria-label={`Slow ${ship.name}`} onClick={() => speed(-1)}>−</button>
+                    <button type="button" className="ghost" disabled={locked && !canReplot} aria-label={`Slow ${ship.name}`} onClick={() => speed(-1)}>−</button>
                     <strong>{draft.velocityDelta > 0 ? `+${draft.velocityDelta}` : draft.velocityDelta}</strong>
-                    <button type="button" className="ghost" disabled={locked} aria-label={`Speed up ${ship.name}`} onClick={() => speed(1)}>+</button>
+                    <button type="button" className="ghost" disabled={locked && !canReplot} aria-label={`Speed up ${ship.name}`} onClick={() => speed(1)}>+</button>
                   </div>
                 </td>
                 <td>
                   <div className="fleet-orders-step">
-                    <button type="button" className="ghost" disabled={locked || totalTurnSteps(draft) >= maxTurn} aria-label={`Turn ${ship.name} to port`} onClick={() => turn('Port')}>P</button>
+                    <button type="button" className="ghost" disabled={(locked && !canReplot) || totalTurnSteps(draft) >= maxTurn} aria-label={`Turn ${ship.name} to port`} onClick={() => turn('Port')}>P</button>
                     <strong>{formatTurnSequence(draft)}</strong>
-                    <button type="button" className="ghost" disabled={locked || totalTurnSteps(draft) >= maxTurn} aria-label={`Turn ${ship.name} to starboard`} onClick={() => turn('Starboard')}>S</button>
+                    <button type="button" className="ghost" disabled={(locked && !canReplot) || totalTurnSteps(draft) >= maxTurn} aria-label={`Turn ${ship.name} to starboard`} onClick={() => turn('Starboard')}>S</button>
                   </div>
                 </td>
                 <td>
                   <div className="fleet-orders-step">
-                    <button type="button" className="ghost" disabled={locked} aria-label={`Drift ${ship.name}`} onClick={() => onDraftChange(ship.id, { velocityDelta: 0, ...turnPatchFromManeuvers([]) })}>Drift</button>
-                    <button type="button" className="ghost" disabled={locked} aria-label={`Give every ship ${ship.name}'s order`} onClick={() => onCopyToFleet(ship.id)}>To all</button>
+                    <button type="button" className="ghost" disabled={locked && !canReplot} aria-label={`Drift ${ship.name}`} onClick={() => onDraftChange(ship.id, { velocityDelta: 0, ...turnPatchFromManeuvers([]) })}>Drift</button>
+                    <button type="button" className="ghost" disabled={locked && !canReplot} aria-label={`Give every ship ${ship.name}'s order`} onClick={() => onCopyToFleet(ship.id)}>To all</button>
                   </div>
                 </td>
               </tr>

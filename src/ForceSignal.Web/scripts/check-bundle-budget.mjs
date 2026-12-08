@@ -12,7 +12,10 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const budget = {
-  entryKb: 145,
+  // 145 until 2026-12-08: the table-flow redesign (start battle, take a seat back, room codes)
+  // added about 1 kB. Lazy-loading the ground screens saved 25 kB but broke their reload scroll
+  // restore (phoneLayout.spec.ts, playtest p3), so the budget moved instead.
+  entryKb: 147,
   lazyKb: 160,
 };
 

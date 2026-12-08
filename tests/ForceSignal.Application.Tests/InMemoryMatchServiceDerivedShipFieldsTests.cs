@@ -66,6 +66,7 @@ public sealed class InMemoryMatchServiceDerivedShipFieldsTests
         service.UpdateShipDamage(shipId, new UpdateShipDamageRequest(
             token, HullDamage: 0, ArmorDamage: 0, FireControlDamage: 2, DriveDamage: 1, WeaponDamage: 0, ScreenDamage: 1));
         service.SetReady(matchId, token, true);
+        TestFlow.StartBattle(service, matchId, token);
 
         var jobs = service.GetSnapshot(matchId).Ships.Single(s => s.Id == shipId).RepairableSystems!;
 
@@ -77,6 +78,7 @@ public sealed class InMemoryMatchServiceDerivedShipFieldsTests
             fresh.Service.UpdateShipDamage(fresh.ShipId, new UpdateShipDamageRequest(
                 fresh.Token, HullDamage: 0, ArmorDamage: 0, FireControlDamage: 2, DriveDamage: 1, WeaponDamage: 0, ScreenDamage: 1));
             fresh.Service.SetReady(fresh.MatchId, fresh.Token, true);
+            TestFlow.StartBattle(fresh.Service, fresh.MatchId, fresh.Token);
 
             var accepted = Record.Exception(() => fresh.Service.AttemptRepairs(
                 fresh.ShipId,

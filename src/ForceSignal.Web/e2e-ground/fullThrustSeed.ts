@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 /**
  * A Full Thrust match set up through the API - rules profile, two players, a fleet and ships each,
- * both ready - and handed to the browser as the host's stored session, so a spec starts in order
+ * ready and started - and handed to the browser as the host's stored session, so a spec starts in order
  * entry instead of spending a minute typing a rulebook into the profile editor.
  *
  * The numbers are invented test numbers, as every rules profile in this repository's tests is.
@@ -48,7 +48,7 @@ async function fleetWithShips(request: APIRequestContext, matchId: string, token
   }
 }
 
-/** Seeds a match - in order entry, or still in fleet setup with `ready: false` - and opens it in `page` as the host. */
+/** Seeds a match - ready and started, or still in fleet setup with `ready: false` - and opens it in `page` as the host. */
 export async function openSeededMatch(page: Page, request: APIRequestContext, options: { blueShips?: string[]; redShips?: string[]; ready?: boolean; stacked?: boolean } = {}) {
   const host = await json<Created>(await request.post(`${apiBase}/api/matches`, {
     data: { displayName: 'Blue Admiral', matchName: 'Seeded', rules: inventedRules },
@@ -61,6 +61,11 @@ export async function openSeededMatch(page: Page, request: APIRequestContext, op
   for (const token of options.ready === false ? [] : [host.participantToken, guest.participantToken]) {
     await json(await request.post(`${apiBase}/api/matches/${host.matchId}/participants/me/ready`, {
       data: { isReady: true }, headers: { 'X-Participant-Token': token },
+    }));
+  }
+  if (options.ready !== false) {
+    await json(await request.post(`${apiBase}/api/matches/${host.matchId}/start`, {
+      data: { participantToken: host.participantToken },
     }));
   }
 

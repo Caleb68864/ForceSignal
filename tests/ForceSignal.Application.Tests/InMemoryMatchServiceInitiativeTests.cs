@@ -211,6 +211,7 @@ public sealed class InMemoryMatchServiceInitiativeTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             var table = new InitiativeTable(
                 service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken,
@@ -233,7 +234,7 @@ public sealed class InMemoryMatchServiceInitiativeTests
         {
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OwnerToken));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OpponentToken));
-            return Service.AdvanceTurn(MatchId, OwnerToken);
+            return TestFlow.FinishMovement(Service, MatchId, OwnerToken);
         }
 
         public MatchSnapshotDto Snapshot() => Service.GetSnapshot(MatchId);

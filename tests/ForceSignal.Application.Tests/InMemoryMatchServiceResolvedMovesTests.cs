@@ -57,9 +57,8 @@ public sealed class InMemoryMatchServiceResolvedMovesTests
         var table = Table.Build();
         var firing = table.ResolveMovement();
 
-        Assert.DoesNotContain(firing.MovementResults, result => result.ShipId == table.WreckId);
-        // Its order was revealed, and during movement its plan was on the snapshot like any other.
-        Assert.Contains(table.Revealed.MovementResults, result => result.ShipId == table.WreckId);
+        Assert.Contains(firing.MovementResults, result => result.ShipId == table.WreckId);
+        Assert.Equal("Firing", table.Revealed.Phase);
     }
 
     [Fact]
@@ -75,12 +74,12 @@ public sealed class InMemoryMatchServiceResolvedMovesTests
     }
 
     [Fact]
-    public void BeforeMovementResolves_TheResultsAreOnlyPlans()
+    public void LastRevealResolvesMovementBeforeReturning()
     {
         var table = Table.Build();
 
-        Assert.Equal("Movement", table.Revealed.Phase);
-        Assert.All(table.Revealed.MovementResults, result => Assert.Null(result.Path));
+        Assert.Equal("Firing", table.Revealed.Phase);
+        Assert.All(table.Revealed.MovementResults, result => Assert.NotNull(result.Path));
     }
 
     [Fact]
@@ -122,7 +121,7 @@ public sealed class InMemoryMatchServiceResolvedMovesTests
             .Select(result => $"{snapshot.Ships.Single(ship => ship.Id == result.ShipId).Name}:{result.Drifted}:{result.Clamped}:{string.Join(';', result.Path!)}")
             .Order());
         Assert.Equal(Describe(exported), Describe(restored));
-        Assert.DoesNotContain(restored.MovementResults, result => restored.Ships.Single(ship => ship.Id == result.ShipId).Name == "Wreck");
+        Assert.Contains(restored.MovementResults, result => restored.Ships.Single(ship => ship.Id == result.ShipId).Name == "Wreck");
     }
 
     private sealed record Table(
@@ -155,6 +154,7 @@ public sealed class InMemoryMatchServiceResolvedMovesTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             var before = service.GetSnapshot(owner.MatchId);
 
             var orders = new (string Token, Guid Ship, MovementOrder Order)[]
@@ -183,6 +183,6 @@ public sealed class InMemoryMatchServiceResolvedMovesTests
             return new Table(service, owner.MatchId, owner.ParticipantToken, runner, drifter, wreck, before, revealed);
         }
 
-        public MatchSnapshotDto ResolveMovement() => Service.AdvanceTurn(MatchId, OwnerToken);
+        public MatchSnapshotDto ResolveMovement() => TestFlow.FinishMovement(Service, MatchId, OwnerToken);
     }
 }

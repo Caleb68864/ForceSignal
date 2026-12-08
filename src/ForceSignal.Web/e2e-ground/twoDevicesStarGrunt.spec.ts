@@ -31,7 +31,7 @@ test('a StarGrunt game is played from two devices', async ({ browser }) => {
   await expect(first.getByText('Link live')).toBeVisible();
 
   await first.getByRole('button', { name: 'Show Game Code' }).click();
-  const code = (await first.locator('.game-code').innerText()).trim();
+  const code = (await first.locator('.room-code').innerText()).trim();
 
   await openEngine(second, 'StarGrunt II');
   await second.getByLabel('Game code').fill(code);

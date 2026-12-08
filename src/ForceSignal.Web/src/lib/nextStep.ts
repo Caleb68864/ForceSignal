@@ -46,6 +46,19 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
     case 'FleetSetup': {
       const heading = 'Fleet setup';
       const rulesMissing = gapsIn(snapshot.rules ?? blankRulesProfile).length > 0;
+      if (me?.isReady) {
+        const notReady = others.filter((participant) => !participant.isReady);
+        if (notReady.length > 0) {
+          return { heading, you: 'You are ready. Tap Not ready to change your fleet.', waiting: waitingOn(notReady, 'to press Ready'), yourMove: false };
+        }
+
+        if (isHost) {
+          return { heading, you: 'Everyone is ready. Press Start battle.', waiting: null, yourMove: true };
+        }
+
+        return { heading, you: 'You are ready.', waiting: `Waiting for ${hostName} to start the battle.`, yourMove: false };
+      }
+
       if (rulesMissing && isHost) {
         return { heading, you: 'Set the rules profile first: open Rules profile → Edit numbers and enter your rulebook\'s numbers, then Save & Play Against This.', waiting: null, yourMove: true };
       }
@@ -55,11 +68,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
         return { heading, you: 'Add your ships under Fleet setup → Add ship, then press Ready.', waiting: hostNote, yourMove: true };
       }
 
-      if (!me?.isReady) {
-        return { heading, you: `You have ${count(myShips.length, 'ship')}. When your fleet is complete, press Ready.`, waiting: hostNote, yourMove: true };
-      }
-
-      return { heading, you: 'You are ready.', waiting: hostNote ?? waitingOn(others.filter((participant) => !participant.isReady), 'to press Ready'), yourMove: false };
+      return { heading, you: `You have ${count(myShips.length, 'ship')}. When your fleet is complete, press Ready.`, waiting: hostNote, yourMove: true };
     }
 
     case 'OrderEntry': {
@@ -99,9 +108,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
       const heading = `Firing · ${turn}`;
       const firing = snapshot.firingParticipantId;
       if (!firing) {
-        return isHost
-          ? { heading, you: `Every ship has fired. Press Advance Turn to start turn ${snapshot.turnNumber + 1}.`, waiting: null, yourMove: true }
-          : { heading, you: 'Every ship has fired.', waiting: `Waiting for ${hostName} to press Advance Turn.`, yourMove: false };
+        return { heading, you: `Every ship has fired. Press Advance Turn to start turn ${snapshot.turnNumber + 1}.`, waiting: null, yourMove: true };
       }
 
       if (firing === meId) {
@@ -159,6 +166,11 @@ export type CommandState = 'primary' | 'secondary' | 'done' | null;
 
 export type MatchCommands = {
   ready: CommandState;
+  unready: CommandState;
+  start: CommandState;
+  startBlocker: string | null;
+  startSummary: string | null;
+  reopenSetup: boolean;
   lock: CommandState;
   reveal: CommandState;
   advance: CommandState;
@@ -185,7 +197,8 @@ export function matchCommands(snapshot: MatchSnapshot, meId: string): MatchComma
   const me = snapshot.participants.find((participant) => participant.id === meId);
   const isHost = me?.role === 'Owner';
   const none: MatchCommands = {
-    ready: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null,
+    ready: null, unready: null, start: null, startBlocker: null, startSummary: null, reopenSetup: false,
+    lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null,
     endBattle: false,
   };
   if (snapshot.battleOver) {
@@ -206,11 +219,33 @@ function commandsForPhase(
   const me = snapshot.participants.find((participant) => participant.id === meId);
   switch (snapshot.phase) {
     case 'FleetSetup': {
+      const participantsNotReady = snapshot.participants.filter((participant) => !participant.isReady);
+      const waitingFor = participantsNotReady.length > 0
+        ? `Waiting for ${participantsNotReady.map((participant) => participant.displayName).join(', ')} to press Ready.`
+        : null;
+      const ownerOf = new Map(snapshot.fleets.map((fleet) => [fleet.id, fleet.ownerParticipantId]));
+      const startBlocker = waitingFor
+        ?? (gapsIn(snapshot.rules ?? blankRulesProfile).length > 0 ? 'Needs a rules profile first.' : null)
+        ?? snapshot.participants.flatMap((participant) => {
+          const hasShips = snapshot.ships.some((ship) => ownerOf.get(ship.fleetId) === participant.id);
+          return hasShips ? [] : [`${participant.displayName} has no ships yet.`];
+        })[0]
+        ?? snapshot.participants.flatMap((participant) => {
+          const points = snapshot.ships.filter((ship) => ownerOf.get(ship.fleetId) === participant.id)
+            .reduce((total, ship) => total + (ship.pointsValue ?? 0), 0);
+          return snapshot.pointsLimit > 0 && points > snapshot.pointsLimit
+            ? [`${participant.displayName} is ${points - snapshot.pointsLimit} points over the ${snapshot.pointsLimit}-point limit.`]
+            : [];
+        })[0]
+        ?? null;
+      const warnings = shipWarnings(snapshot);
+      const startSummary = `Starting the battle locks the rules numbers and the table. Ship profiles lock when the first order is locked. You can still go back to setup until then.${warnings.map((warning) => `\nWarning: ${warning}`).join('')}`;
+      const start = isHost && me?.isReady ? (startBlocker ? 'secondary' : 'primary') : null;
+      const reopenSetup = false;
       if (me?.isReady) {
-        return { ...none, ready: 'done' };
+        return { ...none, ready: 'done', unready: 'secondary', start, startBlocker: isHost ? startBlocker : null, startSummary: start ? startSummary : null, reopenSetup };
       }
 
-      const ownerOf = new Map(snapshot.fleets.map((fleet) => [fleet.id, fleet.ownerParticipantId]));
       const mine = snapshot.ships.filter((ship) => ownerOf.get(ship.fleetId) === meId);
       // Said before Ready is pressed rather than as its refusal (playtest m14).
       const points = mine.reduce((total, ship) => total + (ship.pointsValue ?? 0), 0);
@@ -219,23 +254,27 @@ function commandsForPhase(
         ? 'Needs a rules profile first.'
         : mine.length === 0 ? 'Add at least one ship first.'
           : overLimit ? `Your fleet is ${points} points, over the ${snapshot.pointsLimit}-point limit.` : null;
-      return { ...none, ready: blocker ? 'secondary' : 'primary', readyBlocker: blocker };
+      return { ...none, ready: blocker ? 'secondary' : 'primary', readyBlocker: blocker, startBlocker: isHost ? startBlocker : null, reopenSetup };
     }
     case 'OrderEntry':
-      return { ...none, lock: me?.ordersComplete ? 'done' : 'primary' };
+      return {
+        ...none,
+        lock: me?.ordersComplete ? 'done' : 'primary',
+        reopenSetup: isHost && snapshot.turnNumber === 1
+          && !snapshot.orderStatuses.some((status) => status.isCommitted)
+          && !snapshot.battleOver,
+      };
     case 'OrdersLocked':
     case 'Reveal':
       return { ...none, reveal: step.yourMove ? 'primary' : 'done' };
     case 'Movement':
       return { ...none, advance: isHost ? 'primary' : null };
     case 'Firing': {
-      if (!isHost) {
-        return none;
-      }
-
       if (!snapshot.firingParticipantId) {
         return { ...none, advance: 'primary' };
       }
+
+      if (!isHost) return none;
 
       const ownerOf = new Map(snapshot.fleets.map((fleet) => [fleet.id, fleet.ownerParticipantId]));
       const activated = new Set(snapshot.activatedShipIds ?? []);
@@ -256,4 +295,17 @@ function commandsForPhase(
     default:
       return none;
   }
+}
+
+/** Ship setup advice. Zero values are warnings and never prevent starting a battle. */
+export function shipWarnings(snapshot: MatchSnapshot, _meId?: string): string[] {
+  void _meId;
+  return snapshot.ships.flatMap((ship) => {
+    if (ship.isDestroyed) return [];
+    const warnings: string[] = [];
+    if (!ship.weapons || ship.weapons.length === 0) warnings.push(`${ship.name} has no weapons.`);
+    if (ship.hullMax <= 0) warnings.push(`${ship.name} has hull 0.`);
+    if (ship.thrustRating <= 0) warnings.push(`${ship.name} has thrust 0.`);
+    return warnings;
+  });
 }

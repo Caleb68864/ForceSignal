@@ -624,6 +624,8 @@ public sealed record DirtsideDisorganisedRequest(string UnitId, bool IsDisorgani
 /// game's whole life. A client tells whether a command logged anything from the change in
 /// <c>LogStart + Log.Count</c>, which keeps moving after the length stops.
 /// </param>
+/// <param name="Concluded">When this game ended and the device that ended it, or null while it remains open.</param>
+/// <param name="JoinCode">The room code that opens this game.</param>
 public sealed record DirtsideSnapshotDto(
     Guid GameId,
     string Name,
@@ -642,7 +644,9 @@ public sealed record DirtsideSnapshotDto(
     DirtsideChitPotDto? ChitPot = null,
     DirtsideRulesProfileDto? Profile = null,
     DirtsideOpportunityWindowDto? OpportunityWindow = null,
-    int LogStart = 0);
+    int LogStart = 0,
+    GroundConcludedDto? Concluded = null,
+    string? JoinCode = null);
 
 /// <summary>A game that has just been started.</summary>
 /// <param name="GameId">Which game.</param>
@@ -653,3 +657,8 @@ public sealed record DirtsideSnapshotDto(
 /// because the screen is a hot seat - one device, both sides.
 /// </param>
 public sealed record DirtsideGameCreatedResponse(Guid GameId, DirtsideSnapshotDto Snapshot, string Token);
+
+/// <summary>Replaces the rules profile and optionally the chit pot while the game is at turn zero.</summary>
+/// <param name="Profile">The player's rules tables, or null when no tables are entered.</param>
+/// <param name="ChitPot">A replacement pot, or null to keep the current pot.</param>
+public sealed record SetDirtsideProfileRequest(DirtsideRulesProfileDto? Profile, DirtsideChitPotDto? ChitPot = null);

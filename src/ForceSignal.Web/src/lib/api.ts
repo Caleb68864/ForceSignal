@@ -43,6 +43,20 @@ export async function post<T>(path: string, body: unknown, token?: string, heade
 
   return readBody<T>(response);
 }
+export async function put<T>(path: string, body: unknown, token?: string, headers?: Record<string, string>): Promise<T> {
+  const response = await send(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Participant-Token': token } : {}), ...headers },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await createApiError(response);
+  return readBody<T>(response);
+}
+export async function del<T>(path: string, token?: string, headers?: Record<string, string>): Promise<T> {
+  const response = await send(path, { method: 'DELETE', headers: { ...(token ? { 'X-Participant-Token': token } : {}), ...headers } });
+  if (!response.ok) throw await createApiError(response);
+  return readBody<T>(response);
+}
 /**
  * One fetch, with the two failures that produce no response at all turned into something a person
  * at a table can act on. "Failed to fetch" is what the browser says when the host is down or this

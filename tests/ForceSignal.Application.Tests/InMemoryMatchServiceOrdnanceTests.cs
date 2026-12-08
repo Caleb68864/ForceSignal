@@ -303,6 +303,7 @@ public sealed class InMemoryMatchServiceOrdnanceTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             return new OrdnanceTable(
                 service, dice, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken,
@@ -319,7 +320,7 @@ public sealed class InMemoryMatchServiceOrdnanceTests
         {
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OwnerToken));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OpponentToken));
-            return Service.AdvanceTurn(MatchId, OwnerToken);
+            return TestFlow.FinishMovement(Service, MatchId, OwnerToken);
         }
 
         public MatchSnapshotDto FighterStrike(int range = 4, bool secondMount = false) =>

@@ -180,7 +180,9 @@ export function StarGruntView() {
   // state, and `disabled={busy}` only takes effect after the re-render.
   const busyRef = useRef(false);
   const [gameName, setGameName] = useState('Hill 43');
+  const [joinText, setJoinText] = useState('');
   const [unitForm, setUnitForm] = useState<UnitForm>(newUnitForm);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [importSide, setImportSide] = useState('blue');
   // Read off the player's own threat table, which this app does not ship.
@@ -284,6 +286,15 @@ export function StarGruntView() {
     }
   }
 
+  async function joinByCode(code: string) {
+    try {
+      const joining = await api.joinByCode(code);
+      await join(joining);
+    } catch (error) {
+      fail(error instanceof ApiRequestError && error.status === 404 ? new Error('That room code does not open a game on this server.') : error);
+    }
+  }
+
   async function start() {
     if (busyRef.current) {
       return;
@@ -323,6 +334,12 @@ export function StarGruntView() {
   useLayoutEffect(() => {
     shownVersion.current = snapshot?.version ?? -1;
   }, [snapshot]);
+  useEffect(() => {
+    if (editingUnitId && !snapshot?.units.some((unit) => unit.id === editingUnitId)) {
+      setEditingUnitId(null);
+      setUnitForm(newUnitForm);
+    }
+  }, [editingUnitId, snapshot]);
   const followChange = useCallback((version: number | null) => {
     if (!handle || (version !== null && version <= shownVersion.current)) {
       return;
@@ -382,6 +399,10 @@ export function StarGruntView() {
           Infantry scale. No seats: the game is the table's, and any device given its game code plays
           it. Bring your own rules: every die below is one you read off your own record card.
         </p>
+        {handle ? null : <GroundJoin busy={busy} onJoin={(joining) => void join(joining)} onJoinByCode={(code) => void joinByCode(code)} onTextChange={setJoinText} />}
+        <span className="label module-title">Start a new game</span>
+        <details className="game-numbers new-game" open={joinText.trim() === ''}>
+          <summary>Numbers for a new game</summary>
         <label>
           Game name
           <input value={gameName} onChange={(event) => setGameName(event.target.value)} />
@@ -498,8 +519,8 @@ export function StarGruntView() {
           {handle ? 'Reopening last game...' : 'Start Game'}
         </button>
         {handle ? <button className="ghost" type="button" onClick={leave}>Forget Last Game</button> : null}
+        </details>
         <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
-        {handle ? null : <GroundJoin busy={busy} onJoin={(joining) => void join(joining)} />}
       </section>
     );
   }
@@ -507,6 +528,7 @@ export function StarGruntView() {
   const game = handle;
   const activating = snapshot.units.find((unit) => unit.id === snapshot.activatingUnitId);
   const step = groundNextStep({
+    concluded: snapshot.concluded,
     turnNumber: snapshot.turnNumber,
     phase: snapshot.phase,
     sides: snapshot.sides,
@@ -521,9 +543,9 @@ export function StarGruntView() {
       isOut: unit.figuresAlive <= 0,
     })),
   }, 'unit');
-  const canPlay = snapshot.units.length >= 2 && snapshot.sides.length === 2;
+  const canPlay = snapshot.units.length >= 2 && snapshot.sides.length === 2 && !snapshot.concluded;
   // The server refuses new units once the first turn has begun (`StarGruntGame.WithUnit`).
-  const rosterOpen = snapshot.turnNumber === 0;
+  const rosterOpen = snapshot.turnNumber === 0 && !snapshot.concluded;
   // Enemies first, so the default is one (playtest M2: both red squads shot their own side's unit
   // because it came first in the roster). Own-side units stay in the list - whether a table allows
   // fire on them is its rulebook's call - but each option says whose it is, and firing on one asks.
@@ -547,8 +569,10 @@ export function StarGruntView() {
     <section className="stargrunt" aria-label="StarGrunt game">
       <div className="card-module">
         <span className="label module-title">{snapshot.name}</span>
+        {snapshot.concluded ? <p>This game was ended by {snapshot.concluded.concludedBy}.</p> : null}
         <GroundNextStep
           step={step}
+          notice={{ text: message, isError: messageIsError }}
           action={
             step.primary === 'begin-turn' && canPlay ? { label: 'Begin Turn', disabled: busy, onClick: () => run(() => api.beginTurn(game), 'Turn opened.') }
               : step.primary === 'choose-first' && snapshot.firstActivationChooser ? { label: `${snapshot.firstActivationChooser} goes first`, disabled: busy, onClick: () => run(() => api.chooseFirstActivator(game, snapshot.firstActivationChooser as string, true), `${snapshot.firstActivationChooser} takes the first activation.`) }
@@ -572,8 +596,7 @@ export function StarGruntView() {
             Range table: {starGruntProfileSummary(snapshot.profile)}
           </p>
         </details>
-        <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
-        <GroundShare game={game} link={link} />
+        <GroundShare game={game} link={link} joinCode={snapshot.joinCode} />
         <div className="quick-actions">
           <button
             className={primaryWhen(step.primary === 'begin-turn')}
@@ -588,7 +611,7 @@ export function StarGruntView() {
               key={`first-${side}`}
               className={primaryWhen(step.primary === 'choose-first' && (!snapshot.firstActivationChooser || snapshot.firstActivationChooser === side))}
               type="button"
-              disabled={busy || snapshot.phase !== 'ChoosingFirstActivator'}
+              disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'ChoosingFirstActivator'}
               onClick={() => run(() => api.chooseFirstActivator(game, side, true), `${side} takes the first activation.`)}
             >
               {side} goes first
@@ -599,7 +622,7 @@ export function StarGruntView() {
               key={`pass-${side}`}
               className={primaryWhen(step.primary === 'pass' && step.side === side)}
               type="button"
-              disabled={busy || snapshot.phase !== 'Activating' || Boolean(activating) || (Boolean(snapshot.activeSide) && snapshot.activeSide !== side)}
+              disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'Activating' || Boolean(activating) || (Boolean(snapshot.activeSide) && snapshot.activeSide !== side)}
               onClick={() => run(() => api.pass(game, side), `${side} passed.`)}
             >
               {side} passes
@@ -608,11 +631,16 @@ export function StarGruntView() {
           <button
             className={primaryWhen(step.primary === 'end-turn')}
             type="button"
-            disabled={busy || snapshot.phase !== 'Activating' || Boolean(activating)}
+            disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'Activating' || Boolean(activating)}
             onClick={() => run(() => api.endTurn(game), 'Turn ended.')}
           >
             End Turn
           </button>
+          {!snapshot.concluded ? <button className="ghost" type="button" disabled={busy} onClick={() => {
+            if (window.confirm('End this game for everyone? Nothing more can be played in it.')) {
+              void run(() => api.endGame(game, 'a device'), 'Game ended.');
+            }
+          }}>Finish Game</button> : null}
           <button className="ghost" type="button" disabled={busy} onClick={leave}>Leave Game</button>
         </div>
       </div>
@@ -635,7 +663,7 @@ export function StarGruntView() {
 
       {/* The activated unit first, straight under the status: on a phone its Fire button used to sit
           below the whole roster and both assault forms (playtest M10). */}
-      {activating ? (
+      {activating && !snapshot.concluded ? (
         <div className="card-module" aria-label={`${activating.name} activation`}>
           <span className="label module-title">{activating.name} is activated</span>
           <div className="quick-actions">
@@ -935,7 +963,7 @@ export function StarGruntView() {
             firer={activating}
             targets={targets}
             shot={shot}
-            busy={busy}
+            busy={busy || Boolean(snapshot.concluded)}
             onChange={(patch) => setShot((current) => ({ ...current, ...patch }))}
             onFire={() => againstOwnSide(shotTarget, 'Fire on it') && withinReachOrConfirmed() && run(() => api.fire(game, {
               firerId: activating.id,
@@ -963,7 +991,14 @@ export function StarGruntView() {
             unit={unit}
             isActivating={unit.id === snapshot.activatingUnitId}
             waitingOnAnother={Boolean(snapshot.activatingUnitId) && unit.id !== snapshot.activatingUnitId}
-            busy={busy}
+            busy={busy || Boolean(snapshot.concluded)}
+            rosterOpen={rosterOpen}
+            onEdit={() => {
+              const weapon = unit.weapons[0];
+              setEditingUnitId(unit.id);
+              setUnitForm({ name: unit.name, side: unit.side, qualityDie: unit.qualityDie, leadershipValue: unit.leadershipValue ?? 0, figures: unit.figures.length, armourDie: unit.figures[0]?.armourDie ?? 0, weaponName: weapon?.name ?? '', impactDie: weapon?.impactDie ?? 0, fatigue: unit.fatigue, level: unit.level });
+            }}
+            onRemove={() => window.confirm(`Remove ${unit.name} from the table?`) && run(() => api.removeUnit(game, unit.id), `${unit.name} removed.`)}
             onActivate={() => run(
               () => api.beginActivation(game, unit.side, unit.id),
               `${unit.name} activated.`,
@@ -990,8 +1025,21 @@ export function StarGruntView() {
           busy={busy}
           profile={snapshot.profile}
           onChange={(patch) => setUnitForm((current) => ({ ...current, ...patch }))}
+          editing={editingUnitId !== null}
+          onCancelEdit={() => { setEditingUnitId(null); setUnitForm(newUnitForm); }}
           onAdd={() => run(
-            () => api.addUnit(game, {
+            async () => {
+              const next = await (editingUnitId ? api.replaceUnit(game, editingUnitId, {
+              id: editingUnitId,
+              name: unitForm.name,
+              side: unitForm.side,
+              level: unitForm.level,
+              qualityDie: unitForm.qualityDie,
+              leadershipValue: unitForm.leadershipValue,
+              figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })),
+              weapons: [{ name: unitForm.weaponName, impactDie: unitForm.impactDie, isSupport: false, isCloseRange: false, supportFirepowerDie: 0, neverJoinsSquadFire: false }],
+              fatigue: unitForm.fatigue,
+            }) : api.addUnit(game, {
               id: newId(),
               name: unitForm.name,
               side: unitForm.side,
@@ -1013,8 +1061,12 @@ export function StarGruntView() {
                 neverJoinsSquadFire: false,
               }],
               fatigue: unitForm.fatigue,
-            }),
-            `${unitForm.name} joined ${unitForm.side}.`,
+            }));
+              setEditingUnitId(null);
+              setUnitForm(newUnitForm);
+              return next;
+            },
+            editingUnitId ? `${unitForm.name} updated.` : `${unitForm.name} joined ${unitForm.side}.`,
           )}
         />
       ) : null}
@@ -1114,6 +1166,9 @@ function UnitCard({
   onActivate,
   onTest,
   onToggleDisorganised,
+  rosterOpen,
+  onEdit,
+  onRemove,
 }: {
   unit: StarGruntUnit;
   isActivating: boolean;
@@ -1123,6 +1178,9 @@ function UnitCard({
   onActivate: () => void;
   onTest: () => void;
   onToggleDisorganised: () => void;
+  rosterOpen: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
 }) {
   const wiped = unit.figuresAlive <= 0;
   return (
@@ -1145,6 +1203,10 @@ function UnitCard({
         {unit.nextMoveLeavesCover ? (unit.reactionTestCleared ? ' Ready to go.' : ' Next move leaves cover.') : ''}
       </p>
       <div className="quick-actions">
+        {rosterOpen ? <>
+          <button className="ghost" type="button" disabled={busy} aria-label={`Edit ${unit.name}`} onClick={onEdit}>Edit</button>
+          <button className="ghost" type="button" disabled={busy} aria-label={`Remove ${unit.name}`} onClick={onRemove}>Remove</button>
+        </> : null}
         {/* Named for the unit: every card carries the same three buttons, and a name heard once per
             unit says nothing about which unit it is. */}
         <button type="button" disabled={busy || !unit.canActivate} aria-label={`Activate ${unit.name}`} onClick={onActivate}>Activate</button>
@@ -1269,6 +1331,8 @@ function AddUnitPanel({
   profile,
   onChange,
   onAdd,
+  editing,
+  onCancelEdit,
 }: {
   form: UnitForm;
   busy: boolean;
@@ -1276,6 +1340,8 @@ function AddUnitPanel({
   profile: StarGruntRulesProfile | null | undefined;
   onChange: (patch: Partial<UnitForm>) => void;
   onAdd: () => void;
+  editing: boolean;
+  onCancelEdit: () => void;
 }) {
   const leadershipValues = leadershipValuesOf(profile);
   return (
@@ -1360,7 +1426,8 @@ function AddUnitPanel({
           {ladder.map((die) => <option key={die} value={die}>D{die}</option>)}
         </select>
       </label>
-      <button type="button" disabled={busy} onClick={onAdd}>Add Squad</button>
+      <button type="button" disabled={busy} onClick={onAdd}>{editing ? 'Save Unit' : 'Add Squad'}</button>
+      {editing ? <button className="ghost" type="button" disabled={busy} onClick={onCancelEdit}>Cancel Edit</button> : null}
     </div>
   );
 }

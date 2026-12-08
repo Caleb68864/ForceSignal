@@ -323,6 +323,7 @@ export type MatchSeat = {
   isClaimed: boolean;
   fleetCount: number;
   shipCount: number;
+  isOnline?: boolean;
 };
 export type PendingRestore = {
   matchId: string;
@@ -342,6 +343,14 @@ export type MatchIdentity = {
   matchId: string;
   joinCode: string;
   hasUnclaimedSeats: boolean;
+  hasOfflineSeats?: boolean;
+};
+export type LockedOrder = {
+  velocityDelta: number;
+  turnSteps: number;
+  turnDirection: TurnDirection;
+  turnManeuvers?: TurnManeuver[];
+  salt: string;
 };
 export type DraftOrder = {
   velocityDelta: number;
@@ -349,6 +358,7 @@ export type DraftOrder = {
   turnDirection: TurnDirection;
   turnManeuvers?: TurnManeuver[];
   salt: string;
+  lockedAs?: LockedOrder;
 };
 export type ShipForm = {
   fleetName: string;
@@ -496,6 +506,8 @@ export type StarGruntSnapshot = {
   // The range table this game is played on, as the players entered it. Empty is a real answer:
   // this app ships no range table, and a game whose entries are missing is told so before it fires.
   profile?: StarGruntRulesProfile | null;
+  concluded?: { concludedAt: string; concludedBy: string } | null;
+  joinCode?: string | null;
 };
 
 /**
@@ -752,6 +764,8 @@ export type DirtsideSnapshot = {
   profile?: DirtsideRulesProfile | null;
   // A move waiting on the other side's answer, or null when none is.
   opportunityWindow?: { respondingSide: string; yetToAnswer: string[] } | null;
+  concluded?: { concludedAt: string; concludedBy: string } | null;
+  joinCode?: string | null;
 };
 
 /** One row of a die table: a key off the record card, and the die it rolls. */

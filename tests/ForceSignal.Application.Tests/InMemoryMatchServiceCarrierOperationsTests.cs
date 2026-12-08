@@ -343,6 +343,7 @@ public sealed class InMemoryMatchServiceCarrierOperationsTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             return new CarrierTable(
                 service, dice, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken,
@@ -397,7 +398,7 @@ public sealed class InMemoryMatchServiceCarrierOperationsTests
 
             if (Service.GetSnapshot(MatchId).Phase == "Movement")
             {
-                Service.AdvanceTurn(MatchId, OwnerToken);
+                TestFlow.FinishMovement(Service, MatchId, OwnerToken);
             }
 
             Service.AdvanceTurn(MatchId, OwnerToken);
@@ -408,7 +409,7 @@ public sealed class InMemoryMatchServiceCarrierOperationsTests
         {
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OwnerToken));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OpponentToken));
-            var firing = Service.AdvanceTurn(MatchId, OwnerToken);
+            var firing = TestFlow.FinishMovement(Service, MatchId, OwnerToken);
             if (firing.FiringParticipantId != Service.GetSnapshot(MatchId).Participants.Single(p => p.Role != "Owner").Id)
             {
                 // Hand the turn to the enemy so it can shoot.

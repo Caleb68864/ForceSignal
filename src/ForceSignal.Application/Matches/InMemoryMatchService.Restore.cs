@@ -499,17 +499,26 @@ public sealed partial class InMemoryMatchService
 
             var seat = match.Participants.SingleOrDefault(p => p.Id == participantId)
                 ?? throw new NotFoundException("Seat was not found.");
-            if (seat.IsClaimed)
+            if (!string.IsNullOrWhiteSpace(request.CallerToken)
+                && match.Participants.Any(p => p.IsClaimed && TokensMatch(p.Token, request.CallerToken)))
             {
-                throw new InvalidOperationException($"{seat.DisplayName} has already been claimed on another device.");
+                throw new InvalidOperationException("This device already holds a seat in this match, so it cannot take another.");
             }
 
+            if (seat.IsClaimed && seat.IsConnected)
+            {
+                throw new InvalidOperationException($"{seat.DisplayName} is online on another device. A seat can only be taken back while it is offline.");
+            }
+
+            var wasClaimed = seat.IsClaimed;
             var token = seat.Claim();
             seat.Connections = 0;
             // The seat keeps the name it was saved with unless the claiming device offers one. The
             // contract always said it could; the service used to take the field and drop it.
             seat.DisplayName = NormalizeText(request.DisplayName, seat.DisplayName);
-            match.AddLog("Session", match.Phase.ToString(), $"{seat.DisplayName} claimed their seat in the restored match.");
+            match.AddLog("Session", match.Phase.ToString(), wasClaimed
+                ? $"{seat.DisplayName} took their seat back on a new device."
+                : $"{seat.DisplayName} claimed their seat in the restored match.");
             match.Touch("SeatClaimed");
             return new MatchJoinedResponse(match.Id, match.JoinCode, seat.Id, token);
         }
@@ -524,7 +533,8 @@ public sealed partial class InMemoryMatchService
                 p.Role,
                 p.IsClaimed,
                 fleets.Length,
-                match.Ships.Count(s => fleets.Any(f => f.Id == s.FleetId)));
+                match.Ships.Count(s => fleets.Any(f => f.Id == s.FleetId)),
+                p.IsClaimed && p.IsConnected);
         }).ToArray();
     public MatchIdentityDto FindMatchByCode(string joinCode)
     {
@@ -537,7 +547,11 @@ public sealed partial class InMemoryMatchService
 
             var match = _matches[matchId];
             match.LastActivity = DateTimeOffset.UtcNow;
-            return new MatchIdentityDto(match.Id, match.JoinCode, match.Participants.Any(p => !p.IsClaimed));
+            return new MatchIdentityDto(
+                match.Id,
+                match.JoinCode,
+                match.Participants.Any(p => !p.IsClaimed),
+                match.Participants.Any(p => p.IsClaimed && !p.IsConnected));
         }
     }
 }

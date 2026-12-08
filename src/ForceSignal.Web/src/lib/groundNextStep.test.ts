@@ -4,6 +4,10 @@ import { groundNextStep, phaseWords } from './groundNextStep.ts';
 const base = { turnNumber: 1, sides: ['blue', 'red'], unitCount: 2 };
 
 describe('where a ground turn has got to', () => {
+  it('test_01_the_concluded_step_says_game_over_and_has_no_primary_action', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', concluded: { concludedBy: 'a device' } }, 'unit'))
+      .toEqual({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null });
+  });
   it('names the phase in words, and shows a name it does not know as sent', () => {
     expect(phaseWords('ChoosingFirstActivator')).toBe('Choosing who goes first');
     expect(phaseWords('SomethingNew')).toBe('SomethingNew');

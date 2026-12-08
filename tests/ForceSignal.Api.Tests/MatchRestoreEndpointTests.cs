@@ -60,10 +60,13 @@ public sealed class MatchRestoreEndpointTests
             new UpdateShipDamageRequest(session.ParticipantToken, 2, 0, 0, 0, 0));
         damage.EnsureSuccessStatusCode();
 
-        // A second claim on the same seat is refused.
-        using var secondClaim = await client.PostAsJsonAsync(
-            $"/api/matches/{restored.MatchId}/seats/{seat.ParticipantId}/claim",
-            new ClaimSeatRequest(seat.DisplayName, restored.JoinCode));
+        // A second claim from the device that already holds the seat is refused (spec 10).
+        using var secondClaimRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/matches/{restored.MatchId}/seats/{seat.ParticipantId}/claim")
+        {
+            Content = JsonContent.Create(new ClaimSeatRequest(seat.DisplayName, restored.JoinCode)),
+        };
+        secondClaimRequest.Headers.Add("X-Participant-Token", session.ParticipantToken);
+        using var secondClaim = await client.SendAsync(secondClaimRequest);
         Assert.Equal(HttpStatusCode.BadRequest, secondClaim.StatusCode);
     }
 

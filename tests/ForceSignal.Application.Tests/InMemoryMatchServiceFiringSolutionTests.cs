@@ -190,9 +190,10 @@ public sealed class InMemoryMatchServiceFiringSolutionTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(owner.ParticipantToken));
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(opponent.ParticipantToken));
-            var firing = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+            var firing = TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
             Assert.Equal("Firing", firing.Phase);
 
             return new FiringTable(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, blueLead, redLead, beamId, dryId);

@@ -228,9 +228,10 @@ public sealed class InMemoryMatchServiceNeedleBeamTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(owner.ParticipantToken));
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(opponent.ParticipantToken));
-            service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+            TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
             return new NeedleTable(service, dice, owner.MatchId, owner.ParticipantToken,
                 attacker.Id, target.Id, needleId, secondNeedleId, beamId, targetMountId);

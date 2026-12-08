@@ -12,7 +12,7 @@ export type GroundAction = { label: string; onClick: () => void; disabled: boole
  * on a phone the banner is under the thumb at the bottom while the turn buttons are at the top. The
  * action says "Next:" so it is never mistaken for the turn button it repeats.
  */
-export function GroundNextStep({ step, action }: { step: GroundStep; action?: GroundAction | null }) {
+export function GroundNextStep({ step, action, notice }: { step: GroundStep; action?: GroundAction | null; notice?: { text: string; isError: boolean } | null }) {
   const bar = useStickyClearance<HTMLElement>();
   return (
     <section ref={bar} className="next-step your-move" aria-label="What to do next">
@@ -25,6 +25,7 @@ export function GroundNextStep({ step, action }: { step: GroundStep; action?: Gr
           </button>
         ) : null}
       </div>
+      {notice?.text ? <p className={notice.isError ? 'next-step-notice error' : 'next-step-notice'} role={notice.isError ? 'alert' : 'status'}>{notice.text}</p> : null}
     </section>
   );
 }
