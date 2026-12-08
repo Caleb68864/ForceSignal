@@ -27,8 +27,9 @@ import { exportLastDeviceBackup } from './lib/backup.ts';
 import { normalizeBattleView, normalizeGameMode, normalizeJoinCode, normalizeSession } from './lib/normalize.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { RoomCode } from './components/RoomCode.tsx';
-import { StarGruntView } from './components/ground/StarGruntView.tsx';
-import { DirtsideView } from './components/ground/DirtsideView.tsx';
+// The ground screens open only when a table picks that engine, so a Full Thrust table never downloads them.
+const StarGruntView = lazy(() => import('./components/ground/StarGruntView.tsx').then((module) => ({ default: module.StarGruntView })));
+const DirtsideView = lazy(() => import('./components/ground/DirtsideView.tsx').then((module) => ({ default: module.DirtsideView })));
 import { readFeatures } from './lib/starGruntApi.ts';
 import type {
   BattleView,
@@ -1705,9 +1706,9 @@ function App() {
         <a href={officialRulesUrl} target="_blank" rel="noreferrer">Rules</a>
       </section>
 
-      {gameMode === 'stargrunt' ? <StarGruntView /> : null}
+      {gameMode === 'stargrunt' ? <Suspense fallback={<p className="constraint-line">Loading StarGrunt…</p>}><StarGruntView /></Suspense> : null}
 
-      {gameMode === 'dirtside' ? <DirtsideView /> : null}
+      {gameMode === 'dirtside' ? <Suspense fallback={<p className="constraint-line">Loading Dirtside…</p>}><DirtsideView /></Suspense> : null}
 
       {gameMode === 'fullthrust' && !session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">
