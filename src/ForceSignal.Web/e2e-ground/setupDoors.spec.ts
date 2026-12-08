@@ -27,6 +27,8 @@ test('two phones walk the setup doors', async ({ browser, request }) => {
   await guestPage.getByLabel('Display name').fill('Red Admiral');
   await guestPage.getByLabel('Room code').fill(host.joinCode);
   await guestPage.getByRole('button', { name: 'Join Match' }).click();
+  // The seeded Red seat has no device connected, so the guest is offered it back (spec 10).
+  await guestPage.getByRole('button', { name: /^Red Admiral .* take this seat back$/ }).click();
   await expect(guestPage.getByLabel('What to do next').getByText('Fleet setup')).toBeVisible();
   await assertBannerActionFits(hostPage);
   await assertBannerActionFits(guestPage);

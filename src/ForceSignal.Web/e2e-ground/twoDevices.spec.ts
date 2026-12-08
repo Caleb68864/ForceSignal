@@ -19,7 +19,7 @@ test('a Dirtside game is played from two devices', async ({ browser }) => {
   await expect(first.getByText('Link live')).toBeVisible();
 
   await first.getByRole('button', { name: 'Show Game Code' }).click();
-  const code = (await first.locator('.game-code').innerText()).trim();
+  const code = (await first.locator('.room-code').innerText()).trim();
 
   await openEngine(second, 'Dirtside II');
   await second.getByLabel('Game code').fill(code);
@@ -56,7 +56,7 @@ test('a Dirtside game is played from two devices', async ({ browser }) => {
   const wrong = code.slice(0, -1) + (code.endsWith('a') ? 'b' : 'a');
   await third.getByLabel('Game code').fill(wrong);
   await third.getByRole('button', { name: 'Join Game' }).click();
-  await expect(third.getByText('That game code does not open a game on this server.')).toBeVisible();
+  await expect(third.getByText(/^That (room|game) code does not open a game on this server\.$/)).toBeVisible();
 
   expect(problems).toEqual([]);
 });
