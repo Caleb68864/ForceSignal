@@ -1,16 +1,16 @@
 # Standing rules for every Luna spec run
 
 You are implementing exactly one spec (below the divider) in the ForceSignal repository at
-`/home/caleb/Projects/ForceSignal-luna` (a git worktree; branch `luna/2026-12-07-redesign-p01`,
-built on `feat/profile-lock` at commit `3a033b0`). The queue is Phases 0 and 1 of the workflow
-redesign. You run unattended: nobody can answer questions. When something is ambiguous, choose the
-smaller, safer reading, write the choice down in your report file, and continue. Do not stop to ask.
+`/home/caleb/Projects/ForceSignal-luna` (a git worktree; branch `luna/2026-12-08-redesign-p2`, built on
+`origin/master` at `3b04767`, which already holds Phases 0 and 1 of the redesign). The queue is **Phase 2,
+the app shell** (work packages 2.1 to 2.6). It is web-only: no server, contract or .NET change. You run
+unattended: nobody can answer questions. When something is ambiguous, choose the smaller, safer reading,
+write the choice down in your report file, and continue. Do not stop to ask.
 
 ## Read first (briefly)
 
 1. `README.md` (repository root), section "Content Policy" (binding; summarised under Hard limits).
-2. `project/specs/README.md` (queue overview, decisions, file ownership, **binding names**, worked
-   examples). Names there beat anything you would invent.
+2. `project/specs/README.md` (queue overview, decisions, file ownership, **binding names**, the shell design). Names there beat anything you would invent.
 3. The files listed under "Read" in your spec. Read existing code before editing it. Line numbers in
    a spec are starting points; search for the real location and record it in your report.
 4. `project/specs/reference/PROPOSAL.md` only if your spec points at a section of it. It is the UX
@@ -35,40 +35,34 @@ smaller, safer reading, write the choice down in your report file, and continue.
   commands that write (no add, commit, checkout, stash, reset, restore, mv, rm).
 - `src/ForceSignal.Web/node_modules` is a directory of symlinks into the main checkout's install,
   kept read-only on purpose. Never run `npm install`, `npm ci` or `npm update`.
-- **dotnet:** run it only through `python3 project/specs/run-tests.py <test path>` (below), never
-  `dotnet build`, `dotnet run`, `dotnet restore` or `dotnet format` yourself. Specs that change .NET
-  code carry `Locks: dotnet` so only one builds at a time; two builds in one directory collide.
+- **No .NET.** This queue changes no C# file. Run tests only through `python3 project/specs/run-tests.py <path>`
+  (below); never `dotnet` yourself.
 - **Content policy:** the engine owns procedures; the player owns every number those procedures
   read. Put no rules numbers, default values for rules, stat blocks, die tables or range thresholds in
   code, tests, fixtures or docs. Test fixtures use obviously invented values (`TestRules.Invented`
   in the .NET tests; `inventedRules` in `e2e-ground/fullThrustSeed.ts`) and say so in a comment where
   a value could be mistaken for a rule. A ship with hull 0 or thrust 0 is a warning on screen, never a
   default and never a refusal (decision D9).
-- Do not start work that belongs to another spec, even if it looks easy. Do not start Phase 2 (the
-  app shell, screens, hash routes, header, action bar); this queue keeps the single page.
+- Do not start work that belongs to another spec, even if it looks easy. Do not start Phase 3, 4 or 5
+  (the setup board, the play screens, the ground setup board, ship editor sheets, debrief, rematch, the
+  per-phone ground side). Phase 2 mounts the **existing** screen bodies inside the new shell; it does not
+  redesign them.
 - Do not weaken, skip (`[Fact(Skip=...)]`, `it.skip`, `it.todo`), loosen or delete an existing test to
   make the suite pass. If an existing test fails because of your change, fix your change; the only
   exception is a test your spec names as one it must rewrite, and then you keep its intent and say so.
-- Evidence labels: component tests run in jsdom with mocked API calls; .NET tests run in process or
-  against an in-memory test host. Those are mocked or in-process evidence. Say so in the report; never
+- Evidence labels: component tests run in jsdom with mocked API calls. That is mocked evidence. Say so in the report; never
   claim a real browser, screen-reader, device or two-phone result. No spec in this queue runs the
-  Playwright tests (see README "What can and cannot run here").
+  Playwright tests; the owner runs them after the queue.
 
 ## Code style
 
 **Web:** TypeScript strict, React 19 function components, matching the neighbouring file. Imports of
 local files carry their extension (`'../lib/format.ts'`). Comments say why, not what, in the plain style
-of the surrounding comments. No new dependencies, no new CSS files (a few lines appended to `style.css`
-are allowed only where a spec lists it), no `any`, no `// eslint-disable`, no `@ts-ignore`. `tsc` runs
+of the surrounding comments. No new dependencies. `style.css` is not edited by this queue; a new component
+brings its own stylesheet next to it (`components/Foo.css`, imported by `Foo.tsx` as `import './Foo.css';`),
+using the colour variables `style.css` already defines (`--panel`, `--panel-2`, `--line`, `--line-hot`,
+`--amber`, `--green`, `--red`, `--muted`, `--bg`). No `any`, no `// eslint-disable`, no `@ts-ignore`. `tsc` runs
 with unused locals and unused imports as errors and eslint repeats it. Files use LF line endings.
-
-**C#:** .NET 10, file-scoped namespaces, `Nullable` on, `TreatWarningsAsErrors` on with analyzers at
-`Recommended`. A warning is a build failure: fix the code; never add `#pragma warning disable`,
-`[SuppressMessage]`, `NoWarn` or `.editorconfig` changes. Match the neighbouring file (braces on their
-own lines, `lock (_gate)` around service state, `InvalidOperationException` for a refusal that is the
-caller's fault (HTTP 400), `UnauthorizedAccessException` for a wrong seat or token (403),
-`NotFoundException` for a missing thing (404)). Public members of non-test projects carry a one-line
-`<summary>`. Files use LF line endings.
 
 ## Running tests
 
@@ -76,15 +70,11 @@ One command, always this form (paths relative to the repository root, quoted if 
 
 ```
 python3 project/specs/run-tests.py src/ForceSignal.Web/src/lib/nextStep.test.ts
-python3 project/specs/run-tests.py tests/ForceSignal.Application.Tests/InMemoryMatchServiceStartTests.cs
 ```
 
 - A `src/ForceSignal.Web/...` path runs `npm test -- <paths>` in the web project: `tsc --noEmit`, then
   `eslint .` over the whole web project, then `vitest run <paths>`. A type or lint error anywhere in the
   web project fails the run, including in your own file. Allow ~50 s.
-- A `tests/<Project>/...` path runs `dotnet test tests/<Project>` for the whole project (it cannot select
-  by file): Application.Tests about 15 s plus build, Api.Tests about 45 s plus build. Allow 2 to 4 min.
-  Build output is inside the worktree. Use `--filter`-style narrowing only by passing a smaller project.
 - With no paths it runs the complete web suite then the complete .NET suite (~3 min). Do not run the
   complete suite yourself; the runner does it when the queue is quiet.
 - Take your baseline first: run the test files your spec names before you edit anything and note the
@@ -126,24 +116,12 @@ Use these defaults and list each use under "Decisions" in your report:
   mocking `dirtsideApi.ts` and `groundLive.ts`.
 - Pure libs are tested in the default node environment with plain `describe`/`it`.
 
-**.NET**
-- Application tests build a service directly: `new InMemoryMatchService(_ => 6)` (a constant die) or
-  `new InMemoryMatchService(null, store, loadPersisted: true)`. `TestRules.Invented` is the invented
-  rules profile (pass as `Rules:` to `CreateMatchRequest`). The long setup in
-  `InMemoryMatchServiceBattleOverTests.cs` (`Ready()`, lines 22-40) is the template for a two-player
-  table with a ship each.
-- A participant is "online" when `service.SetParticipantConnection(matchId, token, true)` has been called.
-- Endpoint tests use `WebApplicationFactory<Program>` with `UseEnvironment("Development")`;
-  `tests/ForceSignal.Api.Tests/RulesProfileEndpointTests.cs` is the template, and
-  `FireRefusalPushTests.cs` (constructor, lines 31-50) shows swapping in your own `InMemoryMatchService`
-  through `ConfigureTestServices` so the test can drive it directly. JSON options:
-  `new JsonSerializerOptions(JsonSerializerDefaults.Web)`; enums travel as names. The participant
-  token goes in the body for the routes that take a request record, and in `X-Participant-Token` for
-  routes that take none.
-- A **contract test** serialises the new or changed record with the API's JSON options and asserts the
-  property names and shapes a client reads (camelCase names, enum names, optional fields present).
-  An **endpoint test** sends the HTTP request and asserts status code, body and the refusal sentence.
-- Test classes are `public sealed class`; one `[Fact]` per numbered test.
+**Shell tests (this queue)**
+- jsdom keeps `window.location.hash` and `window.history`: a test sets `window.location.hash = '#/play/menu'` or
+  calls `window.history.back()` and then waits for the `hashchange` event with `await waitFor(...)`. Reset the
+  hash in `afterEach` (`window.history.replaceState(null, '', '/')`) so tests do not leak routes into each other.
+- A component that imports `./Foo.css` needs nothing special in vitest; the stylesheet is ignored there.
+- `localStorage` is jsdom's real one (see `vitest.config.ts`); clear it in `beforeEach`.
 
 ## Closing steps (every spec)
 
