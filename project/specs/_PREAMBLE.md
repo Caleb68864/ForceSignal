@@ -1,17 +1,16 @@
 # Standing rules for every Luna spec run
 
 You are implementing exactly one spec (below the divider) in the ForceSignal repository at
-`/home/caleb/Projects/ForceSignal-p3` (a git worktree; branch `luna/2026-12-08-redesign-p3`, built on
-`origin/master` at `bcdb5d8`, which already holds Phases 0, 1 and 2 of the redesign). The queue is **Phase 3,
-the Full Thrust setup board** (work packages 3.1 to 3.6, plus two Phase 2 leftovers). It is web-only: no
-server, contract or .NET change. You run
-unattended: nobody can answer questions. When something is ambiguous, choose the smaller, safer reading,
-write the choice down in your report file, and continue. Do not stop to ask.
+`/home/caleb/Projects/ForceSignal-p5` (a git worktree; branch `luna/2026-12-08-redesign-p5`, built on
+`origin/master` at `bcdb5d8`, which already holds Phases 0, 1 and 2 of the redesign). The queue is **Phase 5,
+ground games on the same shell** (work packages 5.1 to 5.5), specs 80 to 97. It is web-only: no server,
+contract or .NET change. You run unattended: nobody can answer questions. When something is ambiguous, choose
+the smaller, safer reading, write the choice down in your report file, and continue. Do not stop to ask.
 
 ## Read first (briefly)
 
 1. `README.md` (repository root), section "Content Policy" (binding; summarised under Hard limits).
-2. `project/specs/README.md` (queue overview, decisions, file ownership, **binding names**, the shell design). Names there beat anything you would invent.
+2. `project/specs/README-p5.md` (queue overview, decisions, file ownership, **binding names**, the ground design). Names there beat anything you would invent. (`project/specs/README.md` is the finished Phase 2 queue; read it only for the shell it built.)
 3. The files listed under "Read" in your spec. Read existing code before editing it. Line numbers in
    a spec are starting points; search for the real location and record it in your report.
 4. `project/specs/reference/PROPOSAL.md` only if your spec points at a section of it (section 8, Phase 3). It is the UX
@@ -25,10 +24,10 @@ write the choice down in your report file, and continue. Do not stop to ask.
   is probably mid-edit by its owner. If another file must change for your spec to work, do not change
   it; describe the needed change in your report under "Needs from others".
 - Do not edit `docs/roadmap.md`, `README.md`, `ATTRIBUTION.md` or any other document unless your spec
-  lists it. `docs/roadmap.md` is folded together at the end by spec 99 from the reports.
+  lists it. `docs/roadmap.md` is folded together at the end by spec 97 from the reports.
 - `/home/caleb/Projects/ForceSignal` (the main checkout, with someone else's uncommitted work),
-  `/home/caleb/Projects/ForceSignal-p4`, `ForceSignal-p5` (other agents are building Phases 4 and 5 there)
-  and every other directory under `/home/caleb/Projects` are off limits: never read secrets there, never write there.
+  `/home/caleb/Projects/ForceSignal-p3`, `-p4`, `-lock` and every other directory under `/home/caleb/Projects`
+  are off limits: never read secrets there, never write there.
 - Never read `.env` files, token files, databases or credentials. No real hostnames, tokens or
   personal paths in code, tests, fixtures or docs.
 - No network access, no package installation, no new dependencies (do not touch `package.json`,
@@ -36,11 +35,6 @@ write the choice down in your report file, and continue. Do not stop to ask.
   commands that write (no add, commit, checkout, stash, reset, restore, mv, rm).
 - `src/ForceSignal.Web/node_modules` is a copy of an install. Never run `npm install`, `npm ci` or
   `npm update`, and never edit anything under it.
-- **Territory.** Phases 4 (play screens) and 5 (ground games) are being built in other worktrees at the same
-  time. Never touch `src/components/play/`, `DebriefScreen`, `BattleOverPanel`, `src/components/ground/`,
-  `StarGruntView`, `DirtsideView`, `lib/groundShare.ts` or the ground libs, even if your spec's reading
-  list mentions them. Your territory is `src/components/setup/`, `lib/setupStatus.ts`, the setup part of
-  `main.tsx` and the files your spec lists.
 - **No .NET.** This queue changes no C# file. Run tests only through `python3 project/specs/run-tests.py <path>`
   (below); never `dotnet` yourself.
 - **Content policy:** the engine owns procedures; the player owns every number those procedures
@@ -49,9 +43,16 @@ write the choice down in your report file, and continue. Do not stop to ask.
   in the .NET tests; `inventedRules` in `e2e-ground/fullThrustSeed.ts`) and say so in a comment where
   a value could be mistaken for a rule. A ship with hull 0 or thrust 0 is a warning on screen, never a
   default and never a refusal (decision D9).
-- Do not start work that belongs to another spec, even if it looks easy. Do not start Phase 4 or 5 (the play
-  screens, orders, fire and ships screens, debrief, rematch, the ground setup board, the per-phone ground
-  side). Phase 3 replaces the Full Thrust **setup** body only; every other phase keeps its existing body.
+- Do not start work that belongs to another spec, even if it looks easy. **Two other agents are building Phases 3 and 4
+  in other worktrees right now** (the Full Thrust setup board under `components/setup/`, the Full Thrust play
+  screens under `components/play/`, `components/DebriefScreen.tsx`, `lib/setupStatus.ts`, `lib/rematch.ts`). None of
+  that is yours: never create or edit those paths, and do not edit `AppHeader.tsx`, `GameMenu.tsx`, `ActionBar.tsx`,
+  `lib/screen.ts`, `lib/useHashRoute.ts` or `style.css`. Phase 5 builds *beside* them, under `components/ground/` and
+  `lib/ground*.ts`, and touches `main.tsx` only where a spec says (spec 96 owns the few lines).
+- **Owner decisions (do not revisit):** D7 each phone keeps a client-side side preference ("This phone plays blue /
+  red / both"), with **no server enforcement**; D8 ground undo is deferred, build nothing for it (no S11); D5 ground
+  four-word room codes already exist. Ground games have **no victory computation**: the debrief reports units
+  remaining and the log, and says the rulebook decides.
 - Do not weaken, skip (`[Fact(Skip=...)]`, `it.skip`, `it.todo`), loosen or delete an existing test to
   make the suite pass. If an existing test fails because of your change, fix your change; the only
   exception is a test your spec names as one it must rewrite, and then you keep its intent and say so.
@@ -117,8 +118,10 @@ Use these defaults and list each use under "Decisions" in your report:
 - After a mocked call resolves, wait with `await screen.findBy...`; never sleep.
 - `fireEvent.click` does not move focus. `window.confirm` is not implemented in jsdom: stub it with
   `vi.spyOn(window, 'confirm').mockReturnValue(true)`.
-- Ground screens: `src/components/ground/DirtsideAssault.test.tsx` lines 1 to 142 are the template for
-  mocking `dirtsideApi.ts` and `groundLive.ts`.
+- Ground screens: `src/components/ground/DirtsideAssault.test.tsx` lines 1 to 142 and
+  `GroundShellStatus.test.tsx` are the templates for mocking `dirtsideApi.ts`, `starGruntApi.ts` and `groundLive.ts`.
+- Phase 2 left the ground views unchanged in layout; they are about 1,400 lines each. Read the part you edit; search by
+  the strings quoted in your spec, not by line number.
 - Pure libs are tested in the default node environment with plain `describe`/`it`.
 
 **Shell tests (from Phase 2, still true)**
