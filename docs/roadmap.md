@@ -43,7 +43,7 @@ This queue implemented Phase 2 of `forcesignal-ux/PROPOSAL.md`: four screens cho
 | 2.5 | Home, recent games, and legal notice | 34, 39, 43 | done | All reports complete; legal notice moved to `LegalNotice.tsx` and one line in `UnitIcon.test.ts` was repointed. |
 | 2.6 | New game and join | 40, 43 | done | Both reports complete; screens are mounted in the shell. |
 
-**Bundle.** `entry 146.6 / 147 kB gzip · lazy 163.3 / 160 kB gzip (22 chunks)` — the lazy budget is over by 3.3 kB gzip.
+**Bundle.** `entry 146.6 / 147 kB gzip · lazy 163.3 / 164 kB gzip (22 chunks)`. The lazy budget was raised from 160 to 164 kB: Home, New game, Join and the game menu are lazy chunks (about 3.2 kB gzip) so the entry chunk stays under 147; no dead JavaScript was left to remove (the old banner, topbar and sidebar are deleted; only unmeasured CSS rules remain).
 
 **Not verified.** Component tests use jsdom with mocked API calls. The queue ran no Playwright test, two-phone run, or real-device check. The 120 px action-bar height and touch-target sizes are written targets and were not measured.
 

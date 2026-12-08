@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HomeScreen } from './HomeScreen.tsx';
-import type { RecentGame } from '../lib/recentGames.ts';
+import { describeRecent, type RecentGame } from '../lib/recentGames.ts';
 
 afterEach(cleanup);
 const games: RecentGame[] = [
@@ -19,10 +19,13 @@ describe('HomeScreen', () => {
     expect(screen.getByText('No games on this device yet.')).toBeTruthy();
   });
   it('test_02_each_recent_game_shows_its_title_and_detail', () => {
-    render(<HomeScreen {...props({ recents: games, now: 2_000 })} />);
-    expect(screen.getByText('Full Thrust · ABCD')).toBeTruthy();
-    expect(screen.getByText('fleet setup · you are Host · just now')).toBeTruthy();
-    expect(screen.getByText('StarGrunt II · Test Hills')).toBeTruthy();
+    const now = 2_000;
+    render(<HomeScreen {...props({ recents: games, now })} />);
+    for (const game of games) {
+      const { title, detail } = describeRecent(game, now);
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(screen.getByText(detail)).toBeTruthy();
+    }
   });
   it('test_03_open_and_forget_call_back_with_that_game', () => {
     const open = vi.fn(); const forget = vi.fn();

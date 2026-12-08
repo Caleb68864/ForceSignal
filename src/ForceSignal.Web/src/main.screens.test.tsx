@@ -228,7 +228,7 @@ describe('app screen and route', () => {
     get.mockImplementation((path) => Promise.resolve(path.endsWith('/snapshot') ? current : {}));
     await openApp();
     await waitFor(() => expect(screenName()).toBe('play'));
-    expect(window.location.hash).toBe('#/play');
+    await waitFor(() => expect(window.location.hash).toBe('#/play'));
     unmountApps();
     vi.resetModules();
     document.body.innerHTML = '<div id="app"></div>';
