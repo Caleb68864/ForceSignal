@@ -103,8 +103,8 @@ public sealed class GroundConcludeTests
     {
         var service = new StarGruntGameService();
         var game = service.CreateGame(new CreateStarGruntGameRequest("Test game")).GameId;
-        var names = JsonDocument.Parse(JsonSerializer.Serialize(service.EndGame(game, new EndGroundGameRequest("device")), JsonOptions))
-            .RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+        var names = JsonElement.Parse(JsonSerializer.Serialize(service.EndGame(game, new EndGroundGameRequest("device")), JsonOptions))
+            .EnumerateObject().Select(property => property.Name).ToArray();
         Assert.DoesNotContain(names, name => name is "winner" or "victor" or "result");
     }
 

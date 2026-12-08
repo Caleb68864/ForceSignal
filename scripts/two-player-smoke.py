@@ -156,22 +156,23 @@ with sync_playwright() as pw:
     if "FIRING" not in red_phase.upper():
         problems.append(f"red did not see the firing phase: {red_phase!r}")
 
-    # Nobody has fired, so ending the firing phase now would take both ships' shots. The guest can
-    # close firing too; the warning names the ships before the confirmation is accepted.
+    # Nobody has fired, so ending the firing phase now would take both ships' shots. Only the host
+    # may end firing early (the guest may advance only once firing is finished); the warning names
+    # the ships before the confirmation is accepted.
     warnings: list[str] = []
 
     def accept_warning(dialog):
         warnings.append(dialog.message)
         dialog.accept()
 
-    red.on("dialog", accept_warning)
-    red.click("button:has-text('Advance Turn')")
+    blue.on("dialog", accept_warning)
+    blue.click("button:has-text('Advance Turn')")
     blue.wait_for_timeout(1200)
     if not any("Not yet fired" in message and "Valiant" in message for message in warnings):
         problems.append(f"ending firing with ships still to fire gave no warning naming them: {warnings!r}")
     print(f"turn closed: {red.inner_text('main >> css=strong >> nth=0')}")
     if "ORDER ENTRY" not in red.inner_text("main >> css=strong >> nth=0").upper():
-        problems.append("the guest's Advance Turn did not open the next turn")
+        problems.append("the host's Advance Turn did not open the next turn")
     red.wait_for_timeout(600)
     print(f"red sees:    {red.inner_text('main >> css=strong >> nth=0')}")
 
