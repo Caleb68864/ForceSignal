@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { matchCommands, nextStep } from './nextStep.ts';
+import { matchCommands, nextStep, shipWarnings } from './nextStep.ts';
 import { blankRulesProfile, type MatchSnapshot, type OrderStatus, type Participant, type RulesProfile, type Ship } from '../types.ts';
 
 const playable: RulesProfile = {
@@ -44,6 +44,50 @@ const status = (shipId: string, owner: string, patch: Partial<OrderStatus> = {})
 });
 
 describe('fleet setup', () => {
+  it('test_01_a_ready_player_is_offered_not_ready_and_told_how_to_change_the_fleet', () => {
+    const snapshot = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red')] });
+    expect(matchCommands(snapshot, 'blue').unready).toBe('secondary');
+    expect(nextStep(snapshot, 'blue').you).toBe('You are ready. Tap Not ready to change your fleet.');
+  });
+
+  it('test_02_the_host_gets_start_battle_as_primary_once_everyone_is_ready', () => {
+    const snapshot = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })] });
+    const commands = matchCommands(snapshot, 'blue');
+    expect(commands).toMatchObject({ start: 'primary', startBlocker: null, unready: 'secondary' });
+    expect(nextStep(snapshot, 'blue').you).toBe('Everyone is ready. Press Start battle.');
+    expect(nextStep({ ...snapshot, ships: [] }, 'blue').you).toBe('Everyone is ready. Press Start battle.');
+  });
+
+  it('test_03_start_is_secondary_with_the_names_of_who_is_not_ready', () => {
+    const snapshot = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red')] });
+    expect(matchCommands(snapshot, 'blue')).toMatchObject({ start: 'secondary', startBlocker: 'Waiting for Red to press Ready.' });
+  });
+
+  it('test_04_start_names_the_first_blocker_no_rules_then_no_ships_then_over_points', () => {
+    const ready = [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })];
+    expect(matchCommands(table({ participants: ready, rules: blankRulesProfile }), 'blue').startBlocker).toBe('Needs a rules profile first.');
+    expect(matchCommands(table({ participants: ready, ships: [ship('b1', 'fb')], rules: playable }), 'blue').startBlocker).toBe('Red has no ships yet.');
+    expect(matchCommands(table({ participants: ready, pointsLimit: 100, ships: [ship('b1', 'fb'), ship('r1', 'fr', { pointsValue: 130 })], rules: playable }), 'blue').startBlocker).toBe('Red is 30 points over the 100-point limit.');
+  });
+
+  it('test_05_a_guest_is_never_offered_start_and_is_told_who_will_start', () => {
+    const snapshot = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })] });
+    expect(matchCommands(snapshot, 'red').start).toBeNull();
+    expect(nextStep(snapshot, 'red')).toMatchObject({ you: 'You are ready.', waiting: 'Waiting for Blue to start the battle.' });
+    expect(nextStep({ ...snapshot, ships: [], rules: blankRulesProfile }, 'red')).toMatchObject({ you: 'You are ready.', waiting: 'Waiting for Blue to start the battle.' });
+  });
+
+  it('test_06_the_start_summary_says_what_locks_and_lists_ship_warnings', () => {
+    const weak = ship('b1', 'fb', { name: 'Weakling', weapons: [], hullMax: 0, thrustRating: 0 });
+    const snapshot = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })], ships: [weak, ship('r1', 'fr')] });
+    expect(matchCommands(snapshot, 'blue').startSummary).toBe('Starting the battle locks the rules numbers and the table. Ship profiles lock when the first order is locked. You can still go back to setup until then.\nWarning: Weakling has no weapons.\nWarning: Weakling has hull 0.\nWarning: Weakling has thrust 0.\nWarning: r1 has no weapons.');
+  });
+
+  it('test_07_ship_warnings_name_no_weapons_hull_0_and_thrust_0_and_skip_wrecks', () => {
+    const snapshot = table({ ships: [ship('b1', 'fb', { name: 'A', weapons: [], hullMax: -1, thrustRating: 0 }), ship('b2', 'fb', { name: 'Wreck', isDestroyed: true, weapons: [], hullMax: 0, thrustRating: 0 })] });
+    expect(shipWarnings(snapshot)).toEqual(['A has no weapons.', 'A has hull 0.', 'A has thrust 0.']);
+  });
+
   it('sends the host to the rules profile first, and tells the guest who it is waiting on', () => {
     const snapshot = table({ rules: blankRulesProfile, ships: [] });
     expect(nextStep(snapshot, 'blue')).toMatchObject({ yourMove: true, you: expect.stringContaining('rules profile') });
@@ -54,7 +98,7 @@ describe('fleet setup', () => {
     expect(nextStep(table({ ships: [] }), 'blue').you).toContain('Add your ships');
     expect(nextStep(table(), 'blue').you).toBe('You have 2 ships. When your fleet is complete, press Ready.');
     const ready = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red')] });
-    expect(nextStep(ready, 'blue')).toEqual({ heading: 'Fleet setup', you: 'You are ready.', waiting: 'Waiting for Red to press Ready.', yourMove: false });
+    expect(nextStep(ready, 'blue')).toEqual({ heading: 'Fleet setup', you: 'You are ready. Tap Not ready to change your fleet.', waiting: 'Waiting for Red to press Ready.', yourMove: false });
   });
 });
 
@@ -104,10 +148,12 @@ describe('firing', () => {
     expect(nextStep(snapshot, 'blue').you).toBe('b2 is firing. Fire its other weapons, then press Done Firing to hand over.');
   });
 
-  it('hands the next turn to the host once every ship has fired', () => {
+  it('test_08_either_seat_may_advance_once_every_ship_has_fired', () => {
     const snapshot = table({ phase: 'Firing', firingParticipantId: null, turnNumber: 3 });
     expect(nextStep(snapshot, 'blue').you).toBe('Every ship has fired. Press Advance Turn to start turn 4.');
-    expect(nextStep(snapshot, 'red').waiting).toBe('Waiting for Blue to press Advance Turn.');
+    expect(nextStep(snapshot, 'red').you).toBe('Every ship has fired. Press Advance Turn to start turn 4.');
+    expect(matchCommands(snapshot, 'blue').advance).toBe('primary');
+    expect(matchCommands(snapshot, 'red').advance).toBe('primary');
   });
 });
 
@@ -121,10 +167,31 @@ describe('every phase', () => {
       }
     }
   });
+
+  it('test_12_every_seat_still_has_something_to_do_or_someone_to_wait_for', () => {
+    const allReady = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })] });
+    expect(nextStep(allReady, 'blue').you).toContain('Start battle');
+    expect(nextStep(allReady, 'red').waiting).toBe('Waiting for Blue to start the battle.');
+    for (const phase of ['FleetSetup', 'OrderEntry', 'OrdersLocked', 'Reveal', 'Movement', 'Firing']) {
+      for (const seat of ['blue', 'red']) {
+        const step = nextStep(table({ phase, firingParticipantId: 'red' }), seat);
+        expect(step.you || step.waiting, `${phase} as ${seat}`).toBeTruthy();
+      }
+    }
+  });
 });
 
 describe('the match commands on offer', () => {
-  const primaries = (commands: ReturnType<typeof matchCommands>) => (['ready', 'lock', 'reveal', 'advance'] as const).filter((key) => commands[key] === 'primary');
+  const primaries = (commands: ReturnType<typeof matchCommands>) => (['ready', 'unready', 'start', 'lock', 'reveal', 'advance'] as const).filter((key) => commands[key] === 'primary');
+
+  it('test_11_at_most_one_command_is_primary_in_every_phase_for_both_seats', () => {
+    for (const phase of ['FleetSetup', 'OrderEntry', 'OrdersLocked', 'Reveal', 'Movement', 'Firing']) {
+      for (const seat of ['blue', 'red']) {
+        const commands = matchCommands(table({ phase, firingParticipantId: null }), seat);
+        expect(primaries(commands).length, `${phase} as ${seat}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
 
   it('offers only what the phase allows, with at most one thing to press', () => {
     for (const phase of ['FleetSetup', 'OrderEntry', 'OrdersLocked', 'Reveal', 'Movement', 'Firing']) {
@@ -139,9 +206,26 @@ describe('the match commands on offer', () => {
   });
 
   it('never offers Advance Turn to a guest', () => {
-    for (const phase of ['FleetSetup', 'OrderEntry', 'OrdersLocked', 'Movement', 'Firing']) {
+    for (const phase of ['FleetSetup', 'OrderEntry', 'OrdersLocked', 'Movement']) {
       expect(matchCommands(table({ phase, firingParticipantId: null }), 'red').advance, phase).toBeNull();
     }
+  });
+
+  it('test_09_a_guest_still_cannot_end_firing_early_or_advance_movement', () => {
+    expect(matchCommands(table({ phase: 'Firing', firingParticipantId: 'blue' }), 'red').advance).toBeNull();
+    expect(matchCommands(table({ phase: 'Movement' }), 'red').advance).toBeNull();
+  });
+
+  it('test_10_reopen_setup_is_offered_to_the_host_only_before_any_order_is_locked_on_turn_one', () => {
+    const setup = table({ phase: 'OrderEntry', turnNumber: 1 });
+    expect(matchCommands(setup, 'blue').reopenSetup).toBe(true);
+    expect(matchCommands(setup, 'red').reopenSetup).toBe(false);
+    expect(matchCommands({ ...setup, orderStatuses: [status('b1', 'blue')] }, 'blue').reopenSetup).toBe(false);
+    const redCommitted = { ...setup, orderStatuses: [status('r1', 'red')] };
+    expect(matchCommands(redCommitted, 'blue').reopenSetup).toBe(false);
+    expect(matchCommands(redCommitted, 'red').reopenSetup).toBe(false);
+    expect(matchCommands({ ...setup, turnNumber: 2 }, 'blue').reopenSetup).toBe(false);
+    expect(matchCommands({ ...setup, battleOver: { reason: 'OneSideLeft', message: 'Red has no ships left. The battle is over.' } }, 'blue').reopenSetup).toBe(false);
   });
 
   it('says why Ready cannot be pressed yet', () => {

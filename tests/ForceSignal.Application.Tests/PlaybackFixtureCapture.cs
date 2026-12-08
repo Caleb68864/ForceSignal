@@ -82,6 +82,7 @@ public sealed class PlaybackFixtureCapture
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         Write("01-turn1-order-entry.json", service.GetSnapshot(owner.MatchId));
 
         // A salvo aimed where the Bulwark will be once it has moved: it strikes at the end of
@@ -122,7 +123,7 @@ public sealed class PlaybackFixtureCapture
         service.UpdateShipDamage(wreck, new UpdateShipDamageRequest(opponent.ParticipantToken, 2, 0, 0, 0, 0));
         Write("02-turn1-movement-revealed.json", service.GetSnapshot(owner.MatchId));
 
-        var firing = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        var firing = TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
         Write("03-turn1-firing-opened.json", firing);
 
         // Each side's shots, in the order that side wants them. Ships alternate by initiative; a

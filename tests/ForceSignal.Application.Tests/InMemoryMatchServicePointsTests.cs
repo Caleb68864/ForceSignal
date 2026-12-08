@@ -33,7 +33,8 @@ public sealed class InMemoryMatchServicePointsTests
 
         // The owner agreeing to a mismatch is the escape hatch.
         service.UpdatePointsLimit(owner.MatchId, new UpdateMatchPointsLimitRequest(owner.ParticipantToken, 0));
-        var started = service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        var started = TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         Assert.Equal("OrderEntry", started.Phase);
         Assert.Equal(0, started.PointsLimit);
     }

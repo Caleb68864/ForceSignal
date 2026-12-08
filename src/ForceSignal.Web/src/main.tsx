@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as signalR from '@microsoft/signalr';
 import './style.css';
@@ -57,10 +57,11 @@ import type {
 import { blankRulesProfile } from './types.ts';
 import { RulesProfileEditor } from './components/RulesProfileEditor.tsx';
 import { helpStepFor } from './lib/helpStep.ts';
+import { changedSinceLock, editLockedDraft, markLocked, needsLock, orderToReveal } from './lib/orderLock.ts';
 // Loaded when a player opens How to Play: the guide's text and pictures are not needed for anything else.
 const HelpGuide = lazy(() => import('./components/HelpGuide.tsx').then((module) => ({ default: module.HelpGuide })));
 import { NextStepBanner, type BannerAction, type Notice, type NoticeTone } from './components/NextStepBanner.tsx';
-import { matchCommands, nextStep, type CommandState } from './lib/nextStep.ts';
+import { matchCommands, nextStep, type CommandState, type MatchCommands } from './lib/nextStep.ts';
 import { BattleOverPanel } from './components/BattleOverPanel.tsx';
 // Loaded when first shown rather than with the page: the log is its own tab and the fleet orders
 // table is an order-entry aid, and both together are what took the entry chunk over its budget.
@@ -68,6 +69,8 @@ const BattleLog = lazy(() => import('./components/BattleLog.tsx').then((module) 
 const FleetOrdersTable = lazy(() => import('./components/FleetOrdersTable.tsx').then((module) => ({ default: module.FleetOrdersTable })));
 import { possessive } from './lib/possessive.ts';
 import { gapsIn } from './lib/rulesProfile.ts';
+import { removeFleet, removeShip, reopenSetup, setReady, startMatch, updateFleet } from './lib/matchApi.ts';
+import { shipProfilesLocked } from './lib/playStarted.ts';
 
 function App() {
   const [displayName, setDisplayName] = useState(() => stringFrom(readJson(displayNameKey), 'Admiral'));
@@ -82,6 +85,7 @@ function App() {
   const [session, setSession] = useState<Session | null>(() => readStored(sessionKey, normalizeSession));
   const [snapshot, setSnapshotState] = useState<MatchSnapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<string, DraftOrder>>(() => readStored(draftsKey, readDrafts) ?? {});
+  const autoRevealedFor = useRef<string | null>(null);
   const [firingDrafts, setFiringDrafts] = useState<Record<string, FiringDraft>>({});
   const [shipForm, setShipForm] = useState<ShipForm>(defaultShipForm);
   const [tableForm, setTableForm] = useState({ width: 72, depth: 48 });
@@ -157,6 +161,7 @@ function App() {
   const [printRequested, setPrintRequested] = useState(false);
   const [pointsLimitForm, setPointsLimitForm] = useState('0');
   const [newFleetForm, setNewFleetForm] = useState<{ name: string; faction: string; fleetColor: string } | null>(null);
+  const [renameFleetForm, setRenameFleetForm] = useState<{ name: string; faction: string } | null>(null);
   const fleetImportInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const spentDraftTurnRef = useRef<string | null>(null);
@@ -462,9 +467,9 @@ function App() {
 
   const me = snapshot?.participants.find((participant) => participant.id === session?.participantId);
   const isHost = me?.role === 'Owner';
-  const commands = snapshot && session
+  const commands: MatchCommands = snapshot && session
     ? matchCommands(snapshot, session.participantId)
-    : { ready: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false };
+    : { ready: null, unready: null, start: null, startBlocker: null, startSummary: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false, reopenSetup: false };
   // Keyed on the two dimensions alone, so a snapshot that changes nothing about the table does not
   // overwrite a width the player is typing.
   const tableWidth = snapshot?.tableWidth;
@@ -489,6 +494,56 @@ function App() {
     () => snapshot?.ships.filter((ship) => ownedFleets.some((fleet) => fleet.id === ship.fleetId)) ?? [],
     [snapshot?.ships, ownedFleets],
   );
+  const autoRevealOrders = useEffectEvent(() => {
+    if (!session || !snapshot || gameMode !== 'fullthrust' || publicMode || snapshot.battleOver
+      || !['OrdersLocked', 'Reveal'].includes(snapshot.phase)) {
+      return;
+    }
+
+    const turnKey = `${session.matchId}:${snapshot.turnNumber}`;
+    if (autoRevealedFor.current === turnKey) {
+      return;
+    }
+
+    const revealableShips = ownedShips.filter((ship) => {
+      const status = snapshot.orderStatuses.find((item) => item.shipId === ship.id);
+      return status?.isCommitted && !status.isRevealed;
+    });
+    if (revealableShips.length === 0 || revealableShips.some((ship) => !drafts[ship.id])) {
+      return;
+    }
+
+    autoRevealedFor.current = turnKey;
+    run(revealOwnedOrders);
+  });
+  useEffect(() => {
+    autoRevealOrders();
+  }, [drafts, gameMode, ownedShips, publicMode, session, snapshot]);
+  const cardPhaseKey = snapshot && me
+    ? `${snapshot.matchId}:${snapshot.turnNumber}:${snapshot.phase}:${snapshot.phase === 'Firing' && snapshot.firingParticipantId === me.id ? 'mine' : 'other'}`
+    : null;
+  const applyCardPhase = useEffectEvent(() => {
+    if (!snapshot || !me || !cardPhaseKey) {
+      return;
+    }
+
+    if (snapshot.phase === 'Firing' && snapshot.firingParticipantId === me.id) {
+      setShipCardMode('fire');
+      const openShip = ownedShips.find((ship) => ship.id === snapshot.firingShipId);
+      const activated = new Set(snapshot.activatedShipIds ?? []);
+      const focusShip = openShip
+        ?? ownedShips.find((ship) => !ship.isDestroyed && !activated.has(ship.id) && ship.hasTargetOnMap !== false)
+        ?? ownedShips.find((ship) => !activated.has(ship.id));
+      if (focusShip) {
+        setMapFocusShipId(focusShip.id);
+      }
+    } else if (snapshot.phase === 'OrderEntry') {
+      setShipCardMode('helm');
+    }
+  });
+  useEffect(() => {
+    applyCardPhase();
+  }, [cardPhaseKey]);
   const activeFleet = ownedFleets.find((fleet) => fleet.id === activeFleetId) ?? ownedFleets[0];
   const activeFleetShipCount = ownedShips.filter((ship) => ship.fleetId === activeFleet?.id).length;
   const activeFleetPoints = shipsPoints(ownedShips.filter((ship) => ship.fleetId === activeFleet?.id));
@@ -512,6 +567,30 @@ function App() {
     // Spaces or dots between the words mean the dash (playtest M7); the server reads it so too.
     const code = normalizeJoinCode(joinCode);
     try {
+      const identity = await get<MatchIdentity>(`/api/matches/by-code/${encodeURIComponent(code)}`);
+      if (identity.hasUnclaimedSeats || identity.hasOfflineSeats) {
+        const offline = identity.hasOfflineSeats === true;
+        setPendingRestore({
+          matchId: identity.matchId,
+          joinCode: identity.joinCode,
+          seats: await get<MatchSeat[]>(`/api/matches/${identity.matchId}/seats?joinCode=${encodeURIComponent(identity.joinCode)}`),
+          note: offline ? 'Pick the admiral you were playing, or join as a new player.' : 'This room was restored from a backup.',
+        });
+        setMessage(offline ? 'Take your seat back, or join as a new player.' : 'Claim the seat you were playing.');
+        return;
+      }
+      await joinOrdinaryMatch(code);
+    } catch (error) {
+      // Keep the room-code guidance for an unknown room, whether lookup or join found it.
+      if (error instanceof ApiRequestError && error.status === 404) {
+        throw new Error(`There is no room ${code || 'with that code'}. Check the room code with the host: it is four words, like PIVOT-VIOLET-SEVEN-INDIGO.`, { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  async function joinOrdinaryMatch(code: string) {
+    try {
       const response = await post<Session & { matchId: string; joinCode: string }>('/api/matches/join', {
         displayName,
         joinCode: code,
@@ -524,31 +603,11 @@ function App() {
         window.history.replaceState(null, '', window.location.pathname);
       }
     } catch (error) {
-      // "Match was not found." told a player with a mistyped code nothing about what to fix.
-      if (error instanceof ApiRequestError && error.status === 404) {
-        throw new Error(`There is no room ${code || 'with that code'}. Check the room code with the host: it is four words, like PIVOT-VIOLET-SEVEN-INDIGO.`, { cause: error });
-      }
-
-      // A restored room refuses ordinary joins until every seat is claimed.
-      if (!(error instanceof ApiRequestError) || !error.message.toLowerCase().includes('claim')) {
-        throw error;
-      }
-
-      const identity = await get<MatchIdentity>(`/api/matches/by-code/${encodeURIComponent(code)}`);
-      if (!identity.hasUnclaimedSeats) {
-        // Someone took the last seat between the join attempt and this lookup.
-        setMessage(`Every seat in ${identity.joinCode} has been claimed. Ask the host to restore the backup again if you need a seat.`, 'error');
+      if (error instanceof ApiRequestError && error.status === 400 && error.message.toLowerCase().includes('battle has started')) {
+        setMessage(error.message, 'error');
         return;
       }
-
-      setPendingRestore({
-        matchId: identity.matchId,
-        joinCode: identity.joinCode,
-        seats: await get<MatchSeat[]>(
-          `/api/matches/${identity.matchId}/seats?joinCode=${encodeURIComponent(identity.joinCode)}`),
-        note: 'This room was restored from a backup.',
-      });
-      setMessage('Claim the seat you were playing.');
+      throw error;
     }
   }
 
@@ -575,13 +634,19 @@ function App() {
   }
 
   async function claimSeat(restored: PendingRestore, seat: MatchSeat) {
-    const claimed = await post<Session>(`/api/matches/${restored.matchId}/seats/${seat.participantId}/claim`, {
-      displayName: seat.displayName,
-      // The room code is what proves this device belongs at the table. A restored match has no
-      // prior token to present, and a match id proves nothing - it is handed out by the room-code
-      // lookup and echoed in every notification.
-      joinCode: restored.joinCode,
-    });
+    let claimed: Session;
+    try {
+      claimed = await post<Session>(`/api/matches/${restored.matchId}/seats/${seat.participantId}/claim`, {
+        displayName: seat.displayName,
+        joinCode: restored.joinCode,
+      });
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.message.toLowerCase().includes('already holds a seat')) {
+        setMessage(error.message, 'error');
+        return;
+      }
+      throw error;
+    }
     setPendingRestore(null);
     setSession(claimed);
     setMessage(`Took command as ${seat.displayName}.`);
@@ -751,16 +816,21 @@ function App() {
     setMessage(`Brought ${exportData.ships.length} ship${exportData.ships.length === 1 ? '' : 's'} (${fleetPoints(exportData)} pts) into ${exportData.name}.`);
   }
 
-  async function markReady() {
+  async function setReadyState(isReady: boolean) {
     if (!session) {
       return;
     }
 
-    applySnapshot(await post<MatchSnapshot>(
-      `/api/matches/${session.matchId}/participants/me/ready`,
-      { isReady: true },
-      session.participantToken,
-    ));
+    applySnapshot(await setReady(session.matchId, session.participantToken, isReady));
+  }
+
+  async function startBattle() {
+    if (!session) {
+      return;
+    }
+
+    applySnapshot(await startMatch(session.matchId, session.participantToken));
+    setMessage('Battle started. Plot your first orders.');
   }
 
   async function commit(ship: Ship) {
@@ -778,6 +848,7 @@ function App() {
       order: toOrder(draft),
       salt: draft.salt,
     }));
+    setDrafts((current) => ({ ...current, [ship.id]: markLocked(draft) }));
   }
 
   /**
@@ -828,8 +899,8 @@ function App() {
     applySnapshot(await post<MatchSnapshot>(`/api/matches/${session.matchId}/turns/current/orders/reveal`, {
       participantToken: session.participantToken,
       shipId: ship.id,
-      order: toOrder(draft),
-      salt: draft.salt,
+      order: toOrder(orderToReveal(draft)),
+      salt: orderToReveal(draft).salt,
     }));
   }
 
@@ -861,15 +932,14 @@ function App() {
 
     let latest = snapshot;
     const draftsToStore: Record<string, DraftOrder> = {};
-    const unlockedShips = ownedShips.filter((ship) => (
+    const shipsToLock = ownedShips.filter((ship) => (
       !ship.isDestroyed
-      && !latest.orderStatuses.find((status) => status.shipId === ship.id)?.isCommitted
       // A ship the player never plotted needs no order: it holds course and speed.
-      && Boolean(drafts[ship.id])
+      && needsLock(drafts[ship.id], Boolean(latest.orderStatuses.find((status) => status.shipId === ship.id)?.isCommitted))
     ));
-    for (const ship of unlockedShips) {
+    for (const ship of shipsToLock) {
       const draft = drafts[ship.id] ?? createDraftOrder();
-      draftsToStore[ship.id] = draft;
+      draftsToStore[ship.id] = markLocked(draft);
       latest = await post<MatchSnapshot>(`/api/matches/${session.matchId}/turns/current/orders/commit`, {
         participantToken: session.participantToken,
         shipId: ship.id,
@@ -891,7 +961,7 @@ function App() {
     const holding = ownedShips.filter((ship) => (
       !ship.isDestroyed && !latest.orderStatuses.find((status) => status.shipId === ship.id)?.isCommitted
     )).length;
-    const lockedNote = unlockedShips.length === 0 ? 'No new orders to lock' : `Locked ${unlockedShips.length} order${unlockedShips.length === 1 ? '' : 's'}`;
+    const lockedNote = shipsToLock.length === 0 ? 'No new orders to lock' : `Locked ${shipsToLock.length} order${shipsToLock.length === 1 ? '' : 's'}`;
     setMessage(holding === 0
       ? `${lockedNote}. Plotting closed.`
       : `${lockedNote}. Plotting closed; ${holding} ship${holding === 1 ? ' holds' : 's hold'} course and speed.`);
@@ -915,7 +985,7 @@ function App() {
       complete: false,
     });
     applySnapshot(reopened);
-    setMessage('Plotting reopened. Orders already locked stay locked.');
+    setMessage('Plotting reopened. Change any order and lock again.');
   }
 
   async function revealOwnedOrders() {
@@ -933,14 +1003,19 @@ function App() {
       return status?.isCommitted && !status.isRevealed && !drafts[ship.id];
     });
 
-    for (const ship of revealableShips) {
-      const draft = drafts[ship.id];
-      latest = await post<MatchSnapshot>(`/api/matches/${session.matchId}/turns/current/orders/reveal`, {
-        participantToken: session.participantToken,
-        shipId: ship.id,
-        order: toOrder(draft),
-        salt: draft.salt,
-      });
+    try {
+      for (const ship of revealableShips) {
+        const draft = drafts[ship.id];
+        latest = await post<MatchSnapshot>(`/api/matches/${session.matchId}/turns/current/orders/reveal`, {
+          participantToken: session.participantToken,
+          shipId: ship.id,
+          order: toOrder(orderToReveal(draft)),
+          salt: orderToReveal(draft).salt,
+        });
+      }
+    } catch (error) {
+      applySnapshot(latest);
+      throw error;
     }
 
     applySnapshot(latest);
@@ -1031,6 +1106,32 @@ function App() {
       name: nextShipName(ship.name),
     }));
     setMessage(`${ship.name} duplicated.`);
+  }
+
+  async function removeOwnedShip(ship: Ship) {
+    if (!session) return;
+    applySnapshot(await removeShip(session.participantToken, ship.id));
+    if (mapFocusShipId === ship.id) setMapFocusShipId(null);
+    if (editingShipId === ship.id) setEditingShipId(null);
+    setMessage(`${ship.name} removed.`);
+  }
+
+  async function removeOwnedFleet(fleet: (typeof ownedFleets)[number]) {
+    if (!session) return;
+    applySnapshot(await removeFleet(session.participantToken, fleet.id));
+    if (activeFleetId === fleet.id) setActiveFleetId(null);
+    setMessage(`${fleet.name} removed.`);
+  }
+
+  async function renameOwnedFleet(fleet: (typeof ownedFleets)[number]) {
+    if (!session || !renameFleetForm) return;
+    applySnapshot(await updateFleet(session.participantToken, fleet.id, {
+      name: renameFleetForm.name,
+      faction: renameFleetForm.faction,
+      fleetColor: null,
+    }));
+    setRenameFleetForm(null);
+    setMessage('Fleet renamed.');
   }
 
   async function repairAll(ship: Ship) {
@@ -1354,6 +1455,12 @@ function App() {
     ));
   }
 
+  async function reopenSetupAction() {
+    if (!session) return;
+    applySnapshot(await reopenSetup(session.matchId, session.participantToken));
+    setMessage('Back in fleet setup. Everyone needs to press Ready again.');
+  }
+
   /**
    * Max Accel and Max Decel: all of a ship's thrust on its speed. Turns share the same thrust, so the
    * clamp takes plotted turns away to make room - which it used to do without a word (playtest
@@ -1449,8 +1556,10 @@ function App() {
   // The primary match command, repeated in the banner. On a phone the sidebar that holds the
   // commands is thousands of pixels down the page; the banner is always on screen.
   const bannerAction: BannerAction | null = commands.ready === 'primary'
-    ? { label: 'Ready', onClick: () => run(markReady), disabled: busy }
-    : commands.lock === 'primary'
+    ? { label: 'Ready', onClick: () => run(() => setReadyState(true)), disabled: busy }
+    : commands.start === 'primary'
+      ? { label: 'Start battle', onClick: () => { if (commands.startSummary && window.confirm(commands.startSummary)) run(startBattle); }, disabled: busy }
+      : commands.lock === 'primary'
       ? { label: 'Lock Fleet Orders', onClick: () => lockIfMeant(), disabled: busy }
       : commands.reveal === 'primary'
         ? { label: 'Reveal Fleet Orders', onClick: () => run(revealOwnedOrders), disabled: busy }
@@ -1560,6 +1669,7 @@ function App() {
           notice={notice}
           onDismiss={dismissNotice}
           action={bannerAction}
+          secondary={commands.unready ? { label: 'Not ready', onClick: () => run(() => setReadyState(false)), disabled: busy } : null}
         />
       ) : null}
 
@@ -1604,20 +1714,23 @@ function App() {
           <div>
             <span className="label">Restored room</span>
             <h2>{pendingRestore.joinCode}</h2>
-            <p className="privacy">{pendingRestore.note} Pick the admiral you were playing - fleets follow the seat.</p>
+            <p className="privacy">{pendingRestore.note}{pendingRestore.note === 'This room was restored from a backup.' ? ' Pick the admiral you were playing - fleets follow the seat.' : ''}</p>
           </div>
           <p className="auth-status" role={notice.tone === 'error' ? 'alert' : 'status'}>{message}</p>
           {pendingRestore.seats.map((seat) => (
             <button
               key={seat.participantId}
               type="button"
-              className={seat.isClaimed ? 'ghost' : undefined}
-              disabled={seat.isClaimed || busy}
+              className={seat.isClaimed && seat.isOnline !== false ? 'ghost' : undefined}
+              disabled={(seat.isClaimed && seat.isOnline !== false) || busy}
               onClick={() => run(() => claimSeat(pendingRestore, seat))}
             >
-              {seat.displayName} · {seat.role} · {seat.fleetCount} fleet{seat.fleetCount === 1 ? '' : 's'}, {seat.shipCount} ship{seat.shipCount === 1 ? '' : 's'}{seat.isClaimed ? ' · taken' : ''}
+              {seat.displayName} · {seat.role} · {seat.fleetCount} fleet{seat.fleetCount === 1 ? '' : 's'}, {seat.shipCount} ship{seat.shipCount === 1 ? '' : 's'}{seat.isClaimed && seat.isOnline === false ? ' · take this seat back' : seat.isClaimed ? ' · online' : ''}
             </button>
           ))}
+          {pendingRestore.note === 'Pick the admiral you were playing, or join as a new player.' ? (
+            <button className="ghost" type="button" disabled={busy} onClick={() => run(() => joinOrdinaryMatch(pendingRestore.joinCode))}>Join as a new player</button>
+          ) : null}
           <button className="ghost" type="button" onClick={() => setPendingRestore(null)}>Cancel</button>
         </section>
       ) : gameMode !== 'fullthrust' ? null : !session ? (
@@ -1732,11 +1845,20 @@ function App() {
                   primary button. Every command used to show in every phase - Lock and Reveal during
                   setup, Advance Turn on a guest's screen where the server refuses it. */}
               {commands.ready === 'done' ? (
-                <button className="ghost" disabled>Ready ✓</button>
+                <>
+                  <button className="ghost" disabled>Ready ✓</button>
+                  {commands.unready ? <button className="ghost" onClick={() => run(() => setReadyState(false))} disabled={busy}>Not ready</button> : null}
+                </>
               ) : commands.ready ? (
                 <>
-                  <button className={commandClass(commands.ready)} onClick={() => run(markReady)} disabled={busy || Boolean(commands.readyBlocker)}>Ready</button>
+                  <button className={commandClass(commands.ready)} onClick={() => run(() => setReadyState(true))} disabled={busy || Boolean(commands.readyBlocker)}>Ready</button>
                   {commands.readyBlocker ? <small className="command-blocker">{commands.readyBlocker}</small> : null}
+                </>
+              ) : null}
+              {commands.start ? (
+                <>
+                  <button className={commandClass(commands.start)} onClick={() => { if (commands.startSummary && window.confirm(commands.startSummary)) run(startBattle); }} disabled={busy || commands.start === 'secondary'}>Start battle</button>
+                  {commands.startBlocker ? <small className="command-blocker">{commands.startBlocker}</small> : null}
                 </>
               ) : null}
               {commands.lock === 'primary' ? (
@@ -1778,6 +1900,17 @@ function App() {
                   }}
                 >End Battle</button>
               ) : null}
+              {commands.reopenSetup ? (
+                <button
+                  className="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm('Send everyone back to fleet setup? Everyone will need to press Ready again, and the host presses Start battle. You can do this until the first order is locked.')) {
+                      run(reopenSetupAction);
+                    }
+                  }}
+                >Back to Setup</button>
+              ) : null}
               <button className={publicMode ? 'ghost active' : 'ghost'} onClick={() => {
                 setPublicMode((current) => !current);
                 setActiveView('map');
@@ -1788,7 +1921,7 @@ function App() {
                 className="ghost"
                 onClick={() => {
                   // Directly beneath Save Snapshot, and it drops the seat this device is holding.
-                  if (window.confirm('Leave this match on this device? Save a snapshot first if you want to come back to it.')) {
+                  if (window.confirm(`Leave this match on this device? Your seat and ships stay in the match. You can take the seat back with the room code ${session.joinCode} while the battle is on, from this or another device. Save a snapshot first if you want to keep the match after everyone leaves.`)) {
                     clearSession();
                   }
                 }}
@@ -1854,8 +1987,26 @@ function App() {
                         {newFleetForm ? 'Cancel New Fleet' : 'New Fleet'}
                       </button>
                     ) : null}
+                    {activeFleet && activeFleet.ownerParticipantId === session?.participantId ? (
+                      <>
+                        <button className="ghost" type="button" onClick={() => setRenameFleetForm(renameFleetForm ? null : { name: activeFleet.name, faction: activeFleet.faction ?? '' })}>
+                          {renameFleetForm ? 'Cancel Rename' : 'Rename Fleet'}
+                        </button>
+                        <button className="ghost" type="button" disabled={busy} onClick={() => {
+                          const count = ownedShips.filter((ship) => ship.fleetId === activeFleet.id).length;
+                          if (window.confirm(`Remove ${activeFleet.name} and its ${count} ${count === 1 ? 'ship' : 'ships'}? This cannot be undone.`)) run(() => removeOwnedFleet(activeFleet));
+                        }}>Remove Fleet</button>
+                      </>
+                    ) : null}
                   </div>
                 </div>
+                {renameFleetForm && activeFleet ? (
+                  <div className="fleet-identity new-fleet">
+                    <label>Fleet name<input value={renameFleetForm.name} onChange={(event) => setRenameFleetForm({ ...renameFleetForm, name: event.target.value })} /></label>
+                    <label>Faction<input value={renameFleetForm.faction} onChange={(event) => setRenameFleetForm({ ...renameFleetForm, faction: event.target.value })} /></label>
+                    <button type="button" disabled={busy} onClick={() => run(() => renameOwnedFleet(activeFleet))}>Save Name</button>
+                  </div>
+                ) : null}
                 {newFleetForm ? (
                   <div className="fleet-identity new-fleet">
                     <label>
@@ -2015,6 +2166,8 @@ function App() {
                   ships={ownedShips}
                   drafts={drafts}
                   orderStatuses={snapshot.orderStatuses}
+                  canReplot={snapshot.phase === 'OrderEntry' && !me?.ordersComplete}
+                  changedShipIds={new Set(ownedShips.filter((ship) => drafts[ship.id] && changedSinceLock(drafts[ship.id])).map((ship) => ship.id))}
                   onDraftChange={updateDraft}
                   onCopyToFleet={applyOrderToOwnedFleet}
                 />
@@ -2029,7 +2182,8 @@ function App() {
                 const result = snapshot.movementResults.find((item) => item.shipId === ship.id);
                 // Public display shows every hull as a read-only record: no command controls.
                 const canEdit = visibleOwnedShipIds.has(ship.id);
-                const isEditing = snapshot.phase === 'FleetSetup' && editingShipId === ship.id;
+                const profilesLocked = shipProfilesLocked(snapshot);
+                const isEditing = !profilesLocked && editingShipId === ship.id;
                 const isFocused = mapFocusShipId === ship.id || (!mapFocusShipId && canEdit && ownedShips[0]?.id === ship.id);
                 const showShipControls = canEdit && (isFocused || isEditing);
                 // Helm, fire and damage are for play. In fleet setup they were a 1,600px card on a
@@ -2071,7 +2225,7 @@ function App() {
                         <button className={isFocused ? 'ghost active' : 'ghost'} onClick={() => setMapFocusShipId(ship.id)}>
                           {isFocused ? 'Focused' : 'Focus'}
                         </button>
-                        {snapshot.phase === 'FleetSetup' ? <button
+                        {!profilesLocked ? <button
                           className="ghost"
                           onClick={() => {
                             // Editing also selects, so the selected ship stays the only active planning subject.
@@ -2080,11 +2234,14 @@ function App() {
                           }}
                         >
                           {isEditing ? 'Close Editor' : 'Edit Stats'}
-                        </button> : <small>Profile locked during play</small>}
+                        </button> : <small>Profile locked: an order has been locked</small>}
                         {/* Duplicate builds a fleet; in play it put a new ship on the table mid-battle. Repair
                             All is between turns only, as the server has it; it was offered in movement and
                             firing and then refused (second playtest pass). */}
                         {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => run(() => duplicateShip(ship))}>Duplicate</button> : null}
+                        {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => {
+                          if (window.confirm(`Remove ${ship.name} from your fleet? This cannot be undone.`)) run(() => removeOwnedShip(ship));
+                        }}>Remove</button> : null}
                         {showPlayControls && !ship.isDestroyed && ['OrderEntry', 'OrdersLocked'].includes(snapshot.phase) ? <button className="ghost" disabled={busy} onClick={() => run(() => repairAll(ship))}>Repair All</button> : null}
                       </div>
                     ) : null}
@@ -2446,6 +2603,13 @@ function App() {
     // each of them: a locked order edited by any route is an order that cannot be revealed, and the
     // loss is silent - the plot is simply gone at reveal, and the ship drifts.
     if (orderIsLocked(shipId)) {
+      if (snapshot?.phase === 'OrderEntry' && !me?.ordersComplete) {
+        setDrafts((current) => ({
+          ...current,
+          [shipId]: editLockedDraft(draftFor(shipId, current), patch, createDraftOrder().salt),
+        }));
+        return;
+      }
       setMessage('That order is locked. Reveal it, or advance the turn, before plotting again.', 'error');
       return;
     }

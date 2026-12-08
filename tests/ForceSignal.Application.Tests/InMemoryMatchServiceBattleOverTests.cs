@@ -34,6 +34,7 @@ public sealed class InMemoryMatchServiceBattleOverTests
             opponent.ParticipantToken, "Red One", "Cruiser", 6, 0, 6, 10, 0, StartX: 50, StartY: 18)).Ships.Single(s => s.Name == "Red One");
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         return new Table(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, blueShip, redShip);
     }
 

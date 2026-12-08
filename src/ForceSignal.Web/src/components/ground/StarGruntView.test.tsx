@@ -73,7 +73,7 @@ async function open(unitJson: string, profileJson?: string) {
     profileJson === undefined ? snapshotFrom(unitJson) : snapshotFrom(unitJson, profileJson));
   render(<StarGruntView />);
   // Reached-the-subject: the game really opened, so the Export button below is on a live game.
-  expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+  expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 }
 
 /**
@@ -117,7 +117,7 @@ describe('StarGruntView force export', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Export blue' }));
 
-    expect(await screen.findByText('Exported blue.')).toBeTruthy();
+    expect(await screen.findByText('Exported blue.', { selector: '.next-step-notice' })).toBeTruthy();
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -157,7 +157,7 @@ describe('StarGrunt add-a-squad panel', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue({ ...snapshotFrom(wholeUnit), turnNumber: 1, phase: 'Activations' } as StarGruntSnapshot);
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     expect(screen.queryByRole('button', { name: 'Add Squad' })).toBeNull();
     expect(screen.queryByLabelText('Add a unit')).toBeNull();
@@ -195,7 +195,7 @@ describe('StarGrunt add-a-squad panel', () => {
     fireEvent.change(screen.getByLabelText('Figures'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add Squad' }));
 
-    expect(await screen.findByText(/joined blue\./)).toBeTruthy();
+    expect(await screen.findByText(/joined blue\./, { selector: '.next-step-notice' })).toBeTruthy();
     const posted = addUnit.mock.calls[0][1];
     expect(posted.qualityDie).toBe(12);
     expect(posted.leadershipValue).toBe(4);
@@ -260,7 +260,7 @@ describe('StarGrunt close assault', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue(assaultSnapshot());
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
   }
 
   it('sends the power armour the table said its men are wearing', async () => {
@@ -276,7 +276,7 @@ describe('StarGrunt close assault', () => {
     fireEvent.click(screen.getByLabelText('Defenders in power armour'));
     fireEvent.click(fightRound);
 
-    expect(await screen.findByText('A round of melee was fought.')).toBeTruthy();
+    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice' })).toBeTruthy();
     const sent = fightMelee.mock.calls[0][1] as { pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[] };
     expect(sent.pairings[0].attackerPowerArmour).toBe(true);
     expect(sent.pairings[0].defenderPowerArmour).toBe(true);
@@ -291,7 +291,7 @@ describe('StarGrunt close assault', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round' }));
 
-    expect(await screen.findByText('A round of melee was fought.')).toBeTruthy();
+    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice' })).toBeTruthy();
     const sent = fightMelee.mock.calls[0][1] as { pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[] };
     expect(sent.pairings[0].attackerPowerArmour).toBe(false);
     expect(sent.pairings[0].defenderPowerArmour).toBe(false);
@@ -304,7 +304,7 @@ describe('StarGrunt close assault', () => {
     expect((screen.getByLabelText('Defenders in cover') as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round' }));
 
-    expect(await screen.findByText('A round of melee was fought.')).toBeTruthy();
+    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice' })).toBeTruthy();
     expect((fightMelee.mock.calls[0][1] as { defendersInCover: boolean }).defendersInCover).toBe(false);
   });
 });
@@ -351,7 +351,7 @@ describe('StarGrunt range table', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
 
-    expect(await screen.findByText(/Started Hill 43/)).toBeTruthy();
+    expect(await screen.findByText(/Started Hill 43/, { selector: '.next-step-notice' })).toBeTruthy();
     expect(createGame.mock.calls[0][1]).toBeUndefined();
     // And the game screen says so, warning-styled, before anybody fires.
     const summary = screen.getByText(/^Range table:/);
@@ -372,7 +372,7 @@ describe('StarGrunt range table', () => {
     fireEvent.change(screen.getByLabelText('Hard cover, rungs'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
 
-    expect(await screen.findByText(/Started Hill 43/)).toBeTruthy();
+    expect(await screen.findByText(/Started Hill 43/, { selector: '.next-step-notice' })).toBeTruthy();
     expect(createGame.mock.calls[0][1]).toEqual({
       bandWidths: [{ qualityDie: 8, inches: 7 }],
       rangeDice: [{ bandsOut: 1, die: 4 }, { bandsOut: 2, die: 6 }],
@@ -401,10 +401,6 @@ describe('StarGrunt status line after a shot', () => {
     return { ...snapshot, activatingUnitId: 'alpha', log };
   }
 
-  function status() {
-    return screen.getAllByText((_, node) => node?.getAttribute('aria-live') === 'polite' && node.tagName === 'P')[0];
-  }
-
   it('shows what the shot logged, not the refusal before it', async () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue(firingSnapshot());
@@ -412,14 +408,14 @@ describe('StarGrunt status line after a shot', () => {
     fire.mockResolvedValueOnce(firingSnapshot(['Alpha Squad fired on Bravo Squad: one down.']));
 
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
-    expect(await screen.findByText('No range die was entered for that band.')).toBeTruthy();
+    expect(await screen.findByText('No range die was entered for that band.', { selector: '.next-step-notice' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: 'p' })).toBeTruthy();
-    expect(status().getAttribute('role')).toBeNull();
+    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice' })).toBeTruthy();
+    expect(document.querySelector('.next-step-notice')?.getAttribute('role')).toBe('status');
   });
 
   it('shows what the shot logged once the log is at its cap', async () => {
@@ -431,10 +427,10 @@ describe('StarGrunt status line after a shot', () => {
     fire.mockResolvedValueOnce(firingSnapshot([...full.slice(1), 'Alpha Squad fired on Bravo Squad: one down.']));
 
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: 'p' })).toBeTruthy();
+    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice' })).toBeTruthy();
   });
 
   it('shows the same sentence again when the shot logs it at the cap', async () => {
@@ -445,10 +441,10 @@ describe('StarGrunt status line after a shot', () => {
     fire.mockResolvedValueOnce({ ...firingSnapshot([...full.slice(1), 'Alpha Squad fired on Bravo Squad: one down.']), logStart: 11 });
 
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: 'p' })).toBeTruthy();
+    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice' })).toBeTruthy();
   });
 });
 
@@ -466,7 +462,7 @@ describe('StarGrunt log', () => {
     readGame.mockResolvedValue({ ...snapshotFrom(wholeUnit), log });
 
     const { container } = render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     const lines = container.querySelectorAll('[aria-label="StarGrunt log"] li');
     expect(lines.length).toBe(300);
@@ -521,7 +517,7 @@ describe('StarGrunt targets (playtest M2)', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue(redActivating());
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
   }
 
   it('offers the enemy first, says whose each unit is, and fires on the enemy by default', async () => {
@@ -570,7 +566,7 @@ describe('StarGrunt confidence test (playtest M8)', () => {
     confidenceTest.mockResolvedValue(snapshotFrom(wholeUnit));
 
     fireEvent.click(screen.getByRole('button', { name: 'Confidence test for Alpha Squad' }));
-    expect(await screen.findByText('Pick a threat level first: the one your own table gives the event.')).toBeTruthy();
+    expect(await screen.findByText('Pick a threat level first: the one your own table gives the event.', { selector: '.next-step-notice' })).toBeTruthy();
     expect(confidenceTest).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Threat level'), { target: { value: '2' } });
@@ -611,7 +607,7 @@ describe('StarGrunt roster (playtest m20)', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue({ ...snapshotFrom(`${red},${wholeUnit},${blueTwo}`), activatingUnitId: 'alpha' });
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     const blue = screen.getByLabelText('blue units');
     expect(blue.textContent).toContain('Alpha Squad');
@@ -641,7 +637,7 @@ describe('StarGrunt shots past effective range (playtest m21)', () => {
     fire.mockResolvedValue(game);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<StarGruntView />);
-    expect(await screen.findByText('Reopened Hill 43.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Range'), { target: { value: '36' } });
     fireEvent.click(screen.getByText('Fire', { selector: 'button' }));

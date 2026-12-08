@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fromGameCode, toGameCode } from '../../lib/groundShare.ts';
+import { fromGameCode, looksLikeRoomCode, toGameCode } from '../../lib/groundShare.ts';
 import type { GroundLinkState } from '../../lib/groundLive.ts';
 import type { GameHandle } from '../../types.ts';
 
@@ -13,7 +13,7 @@ const linkWords: Record<GroundLinkState, string> = {
  * The game code, for opening this game on a second device at the table, and whether this device is
  * following changes made on the others.
  */
-export function GroundShare({ game, link }: { game: GameHandle; link: GroundLinkState }) {
+export function GroundShare({ game, link, joinCode }: { game: GameHandle; link: GroundLinkState; joinCode?: string | null }) {
   const codeRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -53,6 +53,7 @@ export function GroundShare({ game, link }: { game: GameHandle; link: GroundLink
     <div className="card-module" aria-label="Other devices">
       <span className="label module-title">Other devices</span>
       <p className="constraint-line" role="status">{linkWords[link]}</p>
+      {joinCode ? <p>Room code: <code className="game-code room-code">{joinCode}</code></p> : null}
       {open ? (
         <>
           <p className="privacy">
@@ -74,11 +75,16 @@ export function GroundShare({ game, link }: { game: GameHandle; link: GroundLink
 }
 
 /** Opens a game started on another device, from its game code. */
-export function GroundJoin({ busy, onJoin }: { busy: boolean; onJoin: (game: GameHandle) => void }) {
+export function GroundJoin({ busy, onJoin, onJoinByCode, onTextChange }: { busy: boolean; onJoin: (game: GameHandle) => void; onJoinByCode?: (code: string) => void; onTextChange?: (text: string) => void }) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
 
   function join() {
+    if (looksLikeRoomCode(text) && onJoinByCode) {
+      setProblem(null);
+      onJoinByCode(text.trim());
+      return;
+    }
     const game = fromGameCode(text);
     if (!game) {
       setProblem('That is not a game code. Copy it again from the device the game was started on.');
@@ -95,7 +101,11 @@ export function GroundJoin({ busy, onJoin }: { busy: boolean; onJoin: (game: Gam
       <p className="privacy">Started on another device? Paste its game code to play it here too.</p>
       <label>
         Game code
-        <input value={text} autoComplete="off" spellCheck={false} onChange={(event) => setText(event.target.value)} />
+        <input value={text} autoComplete="off" spellCheck={false} onChange={(event) => {
+          const next = event.target.value;
+          setText(next);
+          onTextChange?.(next);
+        }} />
       </label>
       <button type="button" disabled={busy || text.trim() === ''} onClick={join}>Join Game</button>
       {problem ? <p className="constraint-line" role="alert">{problem}</p> : null}

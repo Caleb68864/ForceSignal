@@ -47,7 +47,8 @@ public sealed class InMemoryMatchServiceCombatTests
             Weapons: [new WeaponMountDto(redWeapon, "Class-2 Beam", 2, 24, [.. FiringArcs.Firable])])).Ships.Single(s => s.Name == "Red One");
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
-        var orderEntry = service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        var orderEntry = TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         Assert.Equal("OrderEntry", orderEntry.Phase);
 
         var blueOrder = new MovementOrder(
@@ -67,10 +68,10 @@ public sealed class InMemoryMatchServiceCombatTests
 
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, blueShip.Id, blueOrder, "blue-salt"));
         var movement = service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, redShip.Id, redOrder, "red-salt"));
-        Assert.Equal("Movement", movement.Phase);
+        Assert.Equal("Firing", movement.Phase);
         Assert.Contains(movement.RevealedOrders, order => order.ShipId == blueShip.Id && order.TurnManeuvers?.Count == 3);
 
-        var firing = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        var firing = movement;
         Assert.Equal("Firing", firing.Phase);
         var blueMoved = firing.Ships.Single(ship => ship.Id == blueShip.Id);
         Assert.Equal(1, blueMoved.CurrentCourse);
@@ -126,12 +127,13 @@ public sealed class InMemoryMatchServiceCombatTests
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt"));
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt"));
-        var firingSnapshot = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        var firingSnapshot = TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
         Assert.Equal("Firing", firingSnapshot.Phase);
         Assert.Contains(firingSnapshot.MatchLog, entry => entry.Category == "Snapshot" && entry.Message.Contains("pos", StringComparison.OrdinalIgnoreCase));
@@ -181,12 +183,13 @@ public sealed class InMemoryMatchServiceCombatTests
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         var hold = new MovementOrder(0, 0, TurnDirection.None);
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, hold, "owner-salt"));
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, hold, "opponent-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, hold, "owner-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, hold, "opponent-salt"));
-        service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
         var result = service.FireWeapon(owner.MatchId, new FireWeaponRequest(
             owner.ParticipantToken, attacker.Id, target.Id, weaponId, Range: 11, Arc: FiringArc.Fore));
@@ -237,12 +240,13 @@ public sealed class InMemoryMatchServiceCombatTests
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt"));
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt"));
-        service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
         service.FireWeapon(owner.MatchId, new FireWeaponRequest(owner.ParticipantToken, attacker.Id, target.Id, weaponId, 8, FiringArc.Fore));
 
@@ -289,12 +293,13 @@ public sealed class InMemoryMatchServiceCombatTests
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt-1"));
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt-1"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt-1"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt-1"));
-        service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
         var afterFire = service.FireWeapon(owner.MatchId, new FireWeaponRequest(owner.ParticipantToken, attacker.Id, target.Id, weaponId, 8, FiringArc.Fore));
         var spentWeapon = afterFire.Ships.Single(ship => ship.Id == attacker.Id).Weapons.Single(weapon => weapon.Id == weaponId);
@@ -306,7 +311,7 @@ public sealed class InMemoryMatchServiceCombatTests
         service.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt-2"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, new MovementOrder(0, 0, TurnDirection.None), "owner-salt-2"));
         service.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, new MovementOrder(0, 0, TurnDirection.None), "opponent-salt-2"));
-        service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
         var error = Assert.Throws<InvalidOperationException>(() =>
             service.FireWeapon(owner.MatchId, new FireWeaponRequest(owner.ParticipantToken, attacker.Id, target.Id, weaponId, 8, FiringArc.Fore)));

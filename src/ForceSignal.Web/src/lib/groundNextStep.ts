@@ -24,6 +24,7 @@ export type GroundTurn = {
    * so a caller that has not got it still gets the plain step.
    */
   units?: readonly { side: string; canActivate: boolean; hasActivated: boolean; isOut?: boolean }[];
+  concluded?: { concludedBy: string } | null;
 };
 
 /** The one button the table presses next, highlighted on the screen. */
@@ -45,6 +46,9 @@ export function phaseWords(phase: string): string {
 
 /** What to do next. `unit` is what the game calls one: "platoon" for Dirtside, "unit" for StarGrunt. */
 export function groundNextStep(turn: GroundTurn, unit: string): GroundStep {
+  if (turn.concluded) {
+    return { heading: 'Game over', you: `Ended by ${turn.concluded.concludedBy}. Nothing more can be played; the log is still here to read.`, primary: null };
+  }
   const heading = turn.turnNumber > 0
     ? `Turn ${turn.turnNumber} · ${phaseWords(turn.phase)}`
     : phaseWords(turn.phase);

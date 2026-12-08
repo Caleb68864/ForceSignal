@@ -24,14 +24,15 @@ public sealed class InMemoryMatchServiceTurnFlowTests
             StartX: 20,
             StartY: 24)).Ships.Single();
 
-        var orderEntry = service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        var orderEntry = TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         Assert.Equal("OrderEntry", orderEntry.Phase);
 
         var order = new MovementOrder(1, 1, TurnDirection.Starboard, [new TurnManeuver(TurnDirection.Starboard, 1)]);
         Assert.Equal("OrdersLocked", service.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, ship.Id, order, "solo-salt")).Phase);
-        Assert.Equal("Movement", service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, ship.Id, order, "solo-salt")).Phase);
+        Assert.Equal("Firing", service.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, ship.Id, order, "solo-salt")).Phase);
 
-        var firing = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        var firing = TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
         Assert.Equal("Firing", firing.Phase);
         var moved = firing.Ships.Single();
         Assert.Equal(7, moved.CurrentVelocity);
@@ -94,7 +95,7 @@ public sealed class InMemoryMatchServiceTurnFlowTests
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueEscort.Id, Drift, "escort-salt"));
 
-        var firing = table.Service.AdvanceTurn(table.MatchId, table.OwnerToken);
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
         Assert.Equal("Firing", firing.Phase);
     }
 
@@ -135,7 +136,7 @@ public sealed class InMemoryMatchServiceTurnFlowTests
 
         // The turn still finishes.
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueEscort.Id, Drift, "escort-salt"));
-        var firing = table.Service.AdvanceTurn(table.MatchId, table.OwnerToken);
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
         Assert.Equal("Firing", firing.Phase);
     }
 
@@ -173,10 +174,10 @@ public sealed class InMemoryMatchServiceTurnFlowTests
         table.Service.CommitOrder(table.MatchId, new CommitOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueLead.Id, Drift, "blue-salt"));
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueEscort.Id, new MovementOrder(2, 0, TurnDirection.None), "escort-salt"));
-        table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
         table.Service.UpdateShipDamage(table.BlueEscort.Id, new UpdateShipDamageRequest(table.OwnerToken, table.BlueEscort.HullMax, 0, 0, 0, 0));
+        table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
 
-        var firing = table.Service.AdvanceTurn(table.MatchId, table.OwnerToken);
+        var firing = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         var wreck = firing.Ships.Single(ship => ship.Id == table.BlueEscort.Id);
         Assert.Equal(table.BlueEscort.CurrentVelocity, wreck.CurrentVelocity);
@@ -207,9 +208,9 @@ public sealed class InMemoryMatchServiceTurnFlowTests
 
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueLead.Id, Drift, "blue-salt"));
         var revealed = table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
-        Assert.Equal("Movement", revealed.Phase);
+        Assert.Equal("Firing", revealed.Phase);
 
-        Assert.Equal("Firing", table.Service.AdvanceTurn(table.MatchId, table.OwnerToken).Phase);
+        Assert.Equal("OrderEntry", table.Service.AdvanceTurn(table.MatchId, table.OwnerToken).Phase);
     }
 
     [Fact]
@@ -223,7 +224,7 @@ public sealed class InMemoryMatchServiceTurnFlowTests
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueLead.Id, Drift, "blue-salt"));
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.BlueEscort.Id, Drift, "escort-salt"));
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OpponentToken, table.RedLead.Id, Drift, "red-salt"));
-        table.Service.AdvanceTurn(table.MatchId, table.OwnerToken);
+        TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken);
 
         table.Service.UpdateShipDamage(table.RedLead.Id, new UpdateShipDamageRequest(table.OpponentToken, table.RedLead.HullMax, 0, 0, 0, 0));
         var deadTarget = Assert.Throws<InvalidOperationException>(() =>
@@ -441,7 +442,8 @@ public sealed class InMemoryMatchServiceTurnFlowTests
         public void MarkBothReady()
         {
             Service.SetReady(MatchId, OwnerToken, true);
-            var snapshot = Service.SetReady(MatchId, OpponentToken, true);
+            Service.SetReady(MatchId, OpponentToken, true);
+            var snapshot = TestFlow.StartBattle(Service, MatchId, OwnerToken);
             Assert.Equal("OrderEntry", snapshot.Phase);
         }
     }

@@ -41,7 +41,8 @@ public sealed class InMemoryMatchServiceCommitmentTests
         if (beginPlay)
         {
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
-            var entry = service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            var entry = TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             Assert.Equal("OrderEntry", entry.Phase);
         }
 
@@ -70,6 +71,8 @@ public sealed class InMemoryMatchServiceCommitmentTests
     public void AProfileEditAfterPlayBeginsChangesNeitherShipLogNorVersion()
     {
         var t = Ready();
+        t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OwnerToken, t.BlueShip.Id,
+            new MovementOrder(0, 0, TurnDirection.None), "blue-salt"));
         var before = t.Service.GetSnapshot(t.MatchId);
         var request = RenameTo(t.OwnerToken, t.BlueShip, "Changed") with { HullMax = 80, Weapons = [] };
         var error = Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(t.BlueShip.Id, request));
@@ -108,8 +111,9 @@ public sealed class InMemoryMatchServiceCommitmentTests
         t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OwnerToken, t.BlueShip.Id, order, "blue-salt"));
         t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OpponentToken, t.RedShip.Id, order, "red-salt"));
         t.Service.RevealOrder(t.MatchId, new RevealOrderRequest(t.OwnerToken, t.BlueShip.Id, order, "blue-salt"));
-        var revealed = t.Service.RevealOrder(t.MatchId, new RevealOrderRequest(t.OpponentToken, t.RedShip.Id, order, "red-salt"));
-        Assert.Equal("Movement", revealed.Phase);
+        t.Service.RevealOrder(t.MatchId, new RevealOrderRequest(t.OpponentToken, t.RedShip.Id, order, "red-salt"));
+        var revealed = TestFlow.FinishMovement(t.Service, t.MatchId, t.OwnerToken);
+        Assert.Equal("Firing", revealed.Phase);
 
         Assert.Throws<InvalidOperationException>(
             () => t.Service.UpdateShipProfile(t.BlueShip.Id, MoveTo(t.OwnerToken, t.BlueShip, 40, 40)));
@@ -134,6 +138,8 @@ public sealed class InMemoryMatchServiceCommitmentTests
     public void BookkeepingIsAlsoLockedDuringPlay()
     {
         var t = Ready();
+        t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OwnerToken, t.BlueShip.Id,
+            new MovementOrder(0, 0, TurnDirection.None), "blue-salt"));
         Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(
             t.BlueShip.Id, RenameTo(t.OwnerToken, t.BlueShip, "Blue One (flag)")));
     }
@@ -147,7 +153,7 @@ public sealed class InMemoryMatchServiceCommitmentTests
         t.Service.CommitOrder(t.MatchId, new CommitOrderRequest(t.OpponentToken, t.RedShip.Id, order, "red-salt"));
         t.Service.RevealOrder(t.MatchId, new RevealOrderRequest(t.OwnerToken, t.BlueShip.Id, order, "blue-salt"));
         t.Service.RevealOrder(t.MatchId, new RevealOrderRequest(t.OpponentToken, t.RedShip.Id, order, "red-salt"));
-        t.Service.AdvanceTurn(t.MatchId, t.OwnerToken);
+        TestFlow.FinishMovement(t.Service, t.MatchId, t.OwnerToken);
 
         var current = t.Service.GetSnapshot(t.MatchId).Ships.Single(s => s.Id == t.BlueShip.Id);
         Assert.Throws<InvalidOperationException>(() => t.Service.UpdateShipProfile(

@@ -21,7 +21,7 @@ const successLingerMs = 8000;
 /** The one match command to press now, carried in the banner so it is always under the thumb. */
 export type BannerAction = { label: string; onClick: () => void; disabled: boolean };
 
-export function NextStepBanner({ step, notice, onDismiss, action }: { step: NextStep | null; notice: Notice; onDismiss: () => void; action?: BannerAction | null }) {
+export function NextStepBanner({ step, notice, onDismiss, action, secondary }: { step: NextStep | null; notice: Notice; onDismiss: () => void; action?: BannerAction | null; secondary?: BannerAction | null }) {
   useEffect(() => {
     if (!notice.text || notice.tone === 'error') {
       return undefined;
@@ -42,6 +42,7 @@ export function NextStepBanner({ step, notice, onDismiss, action }: { step: Next
           {action ? (
             <button type="button" className="next-step-action" disabled={action.disabled} onClick={action.onClick}>{action.label}</button>
           ) : null}
+          {secondary ? <button type="button" className="ghost next-step-action" disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</button> : null}
         </div>
       ) : null}
       {/* Always mounted, so a screen reader is already listening when the first message lands. */}

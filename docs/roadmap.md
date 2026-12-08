@@ -21,6 +21,81 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
+## Workflow redesign, Phases 0 and 1 (`luna/2026-12-07-redesign-p01`, 2026-12-07)
+
+This queue implemented Phase 0 and Phase 1 of `forcesignal-ux/PROPOSAL.md`, built on the ship-profile lock at `3a033b0`. The page remains one long page; Phase 2, the app shell, has not started.
+
+**Decisions.**
+
+- **D1 (owner):** The host starts once everyone is ready; players can become Not ready. Consequence: readiness no longer starts the battle by itself.
+- **D3 (owner):** Each phone auto-reveals; the last reveal resolves movement; either player may advance after firing is finished. Consequence: the reveal and advance flow no longer depends on a host tap.
+- **D4 (owner):** Setup can reopen on turn 1 before the first order is locked; play starts at the first locked order. Consequence: ship profiles lock at that point and remain editable while setup is reopened.
+- **D2 (decided by the agent 2026-12-07 (owner may revisit)):** An offline seat can be reclaimed with the room code, both players see it in the log, and no new seats join after battle start. Consequence: recovery reuses the existing seat and replaces its token.
+- **D5 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games use room codes from the Full Thrust generator; the long token remains valid. Consequence: ground games gain short-code join while existing token joins continue.
+- **D6 (decided by the agent 2026-12-07 (owner may revisit)):** After the first visit, the legal notice collapses to one line plus Details. Consequence: deferred to Phase 2.5.
+- **D7 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games get a per-phone side preference. Consequence: deferred to Phase 5.
+- **D8 (decided by the agent 2026-12-07 (owner may revisit)):** Ground games have no undo. Consequence: no undo flow is planned.
+- **D9 (decided by the agent 2026-12-07 (owner may revisit)):** A ship with zero numbers receives a warning, never a refusal. Consequence: the Start battle summary names such ships and the server does not block start for them.
+
+**Work packages.** Status is based on the reports present; missing reports are not inferred from code.
+
+| WP | What | Spec | Status | Notes |
+|---|---|---:|---|---|
+| 0.1 | Not ready | 15, 17 | done | Specs 15 and 17 complete; built once with D1. |
+| 0.2 | Re-plot after Resume | 16, 18 | done | Both reports complete; spec 18 spot-checked in `main.tsx`. |
+| 0.3 | Card follows the phase | 19 | done | Complete report; `main.tsx` exists. |
+| 0.4 | Auto-reveal | 20 | done | Complete report; `main.tsx` exists. |
+| 0.5 | Ground feedback beside the action | 24 | done | Complete report; `GroundNextStep.tsx` exists. |
+| 0.6 | Ground join first | 25 | done | Complete report; `GroundShare.tsx` exists. |
+| 0.7 | Honest leave text | 22 | done (superseded as written) | Spec 22 rewrote the leave text to describe seat reclaim after 1.4. |
+| 1.1 | Remove ship | 02, 21 | done | Both reports are complete; spec 02’s `RemoveShip` implementation exists in `InMemoryMatchService.RemoveShip.cs`. |
+| 1.2 | Remove and rename fleet | 03, 21 | partial — 03 partial | Spec 21 is complete; spec 03 reports full Application and API project failures outside its ownership. |
+| 1.3 | Explicit start | 04, 06–08, 17 | partial — 01 and 04 partial | Spec 04 staged start behavior behind `AutoStartOnReady`; spec 08 removed the flag after migration. Specs 06–08 and 17 are complete; server/API evidence in specs 01 and 04 remains partial. |
+| 1.4 | Reclaim a seat | 10, 22 | partial — 10 partial | Spec 22 UI report is complete; spec 10’s two existing duplicate-claim tests still fail against required offline reclaim behavior. |
+| 1.5 | No new seats mid-battle | 10 | partial — 10 partial | Spec 10 reports the same two duplicate-claim test failures. |
+| 1.6 | Ground: edit and remove a unit before turn 1 | 11, 26 | partial — 11 partial | Spec 26 is complete; spec 11's owned tests pass, but full project runs have unrelated failures. Dirtside snapshots omit some Add form fields; edit uses only values available in snapshots. |
+| 1.7 | Ground: numbers after create | 12 | partial | Server and client API only; UI is left for Phase 5.1. Spec 12 remains partial due to full-project failures outside its ownership; later audits confirm Test02 exercises the later Fire refusal. |
+| 1.8 | Ground: end the game | 13, 27 | done | Both server and UI reports complete; spec 27 spot-checked. |
+| 1.9 | Ground: room codes | 14, 27 | done | Both reports complete; spec 14's amended implementation and spec 27 UI were spot-checked. |
+| 1.10 | Movement without the host tap | 05–08 | partial — 05 partial | Spec 05 staged movement resolution behind `ResolveMovementOnLastReveal`; spec 08 removed the flag after migration. Specs 06–08 are complete; spec 05 remains partial because its full-project acceptance is not met by unrelated failures outside its ownership. |
+| 1.11 | Return to setup | 09, 23 | done | Both reports are complete; spec 09 rewrote the two profile-lock tests to commit an order before testing the refused edit. |
+
+**Server surface added or changed.**
+
+- `POST /api/ships/{shipId}/remove`, `POST /api/fleets/{fleetId}/remove`, and `POST /api/fleets/{fleetId}` (fleet update).
+- `POST /api/matches/{matchId}/start` and `POST /api/matches/{matchId}/reopen-setup`.
+- `POST /api/matches/{id}/participants/me/ready` now changes readiness without starting the battle.
+- `POST /api/matches/{id}/seats/{participantId}/claim` can reclaim an offline seat; `GET /api/matches/by-code/{code}` reports offline seats; `POST /api/matches/join` refuses after setup.
+- `POST /api/matches/{id}/turns/current/advance` allows either participant to advance when no ship remains to fire.
+- For `{engine}` = `stargrunt` or `dirtside`: `DELETE /api/{engine}/games/{gameId}/units/{unitId}`, `PUT /api/{engine}/games/{gameId}/units/{unitId}` (replace), `PUT /api/{engine}/games/{gameId}/profile`, `POST /api/{engine}/games/{gameId}/end`, and `POST /api/{engine}/games/join`.
+
+**Not verified.** Component tests ran in jsdom with mocked API calls. .NET tests ran in process or against an in-memory test host. No Playwright test, two-phone run, or real device was run. Report 28 lists these commands for a person to run:
+
+- `cd src/ForceSignal.Web && CHROMIUM_PATH=<chromium> npx playwright test -c playwright.ground.config.ts e2e-ground/setupDoors.spec.ts e2e-ground/fullThrustLayout.spec.ts`
+- `python3 scripts/two-player-smoke.py` against a running API and web dev pair.
+
+The Playwright and smoke commands were not run. The component evidence is jsdom with mocked calls; server evidence is in-process or an in-memory test host.
+
+**Found and left.**
+
+- Spec 03 remains partial because its full Application and API project runs report failures in unowned match-flow tests; current identifiers and summaries are in its latest audit section.
+- Spec 05 remains partial because its full Application test run reports failures in unowned match-flow tests; current identifiers and summaries are in its latest audit section.
+- Spec 11 remains partial because its full Application and API project runs report unrelated flow failures, despite later clean runs of its owned tests; current identifiers and summaries are in its latest audit section.
+- Spec 10 needs two existing duplicate-claim tests updated to check connected-seat refusal while preserving offline reclaim; that change is outside spec 10's ownership.
+- Spec 12's original Result remains partial, although its later audits say Test02 now exercises the Fire refusal; the remaining full-project failures are outside its ownership.
+- A guest can reclaim the host's seat while the host's phone is asleep: under D2, “offline” is a connection count.
+- Under D5, a four-word ground code is a weaker credential than the 256-bit token.
+- The main checkout's `package-lock.json` differs from this branch's.
+- D4's profile-lock window now opens at the first locked order; the owner may prefer the stricter FleetSetup-only rule.
+
+**Next.** Phase 2 (app shell) is next. Phase 5.1 will use:
+
+- Spec 11's turn-zero unit edit/remove support for the ground setup board.
+- Spec 12's post-create profile setting and API client; its setup UI remains for Phase 5.1.
+- Spec 13's end-game server behavior.
+- Spec 14's room-code server behavior.
+- The server endpoints and client API functions from specs 11 to 14, with UI from complete spec 27 for the end-game and room-code flows.
+
 ## Second playtest pass 2026-11-22 (`ux/playtest-fixes-4`)
 
 The agent's own pass over all three games at 390x844, 820x1180 and 1440x900, scripted the way the

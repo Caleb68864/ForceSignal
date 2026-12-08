@@ -58,6 +58,15 @@ public static class GroundCombatEndpoints
             .Produces<StarGruntGameCreatedResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
+        app.MapPost("/api/stargrunt/games/join", (JoinGroundGameRequest request, IStarGruntGameService games) =>
+            Results.Ok(games.JoinByCode(request.JoinCode)))
+            .WithName("JoinStargruntGameByCode")
+            .WithTags("Stargrunt")
+            .WithSummary("Opens a game by room code.")
+            .RequireRateLimiting(RateLimitPolicies.RoomCodeLookup)
+            .Produces<GroundGameJoinedResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         app.MapGet("/api/stargrunt/games/{gameId:guid}", (Guid gameId, IStarGruntGameService games) =>
             Results.Ok(games.GetSnapshot(gameId)))
             .WithName("GetStarGruntGame")
@@ -65,6 +74,18 @@ public static class GroundCombatEndpoints
             .WithSummary("Reads a game.")
             .Produces<StarGruntSnapshotDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireGameToken<IStarGruntGameService>();
+
+        app.MapPost("/api/stargrunt/games/{gameId:guid}/end", (Guid gameId, EndGroundGameRequest request, IStarGruntGameService games) =>
+            Results.Ok(games.EndGame(gameId, request)))
+            .WithName("EndStarGruntGame").WithTags("StarGrunt").WithSummary("Ends a game without calculating a winner.")
+            .Produces<StarGruntSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireGameToken<IStarGruntGameService>();
+
+        app.MapPut("/api/stargrunt/games/{gameId:guid}/profile", (Guid gameId, SetStarGruntProfileRequest request, IStarGruntGameService games) =>
+            Results.Ok(games.SetProfile(gameId, request)))
+            .WithName("SetStarGruntProfile").WithTags("StarGrunt").WithSummary("Sets the game's rules profile.")
+            .Produces<StarGruntSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireGameToken<IStarGruntGameService>();
 
         app.MapPost("/api/stargrunt/games/{gameId:guid}/units", (
@@ -79,6 +100,15 @@ public static class GroundCombatEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireGameToken<IStarGruntGameService>();
+
+        app.MapDelete("/api/stargrunt/games/{gameId:guid}/units/{unitId}", (Guid gameId, string unitId, IStarGruntGameService games) =>
+            Results.Ok(games.RemoveUnit(gameId, unitId)))
+            .WithName("RemoveStarGruntUnit").WithTags("StarGrunt").WithSummary("Takes a unit off the table.")
+            .Produces<StarGruntSnapshotDto>().RequireGameToken<IStarGruntGameService>();
+        app.MapPut("/api/stargrunt/games/{gameId:guid}/units/{unitId}", (Guid gameId, string unitId, AddStarGruntUnitRequest request, IStarGruntGameService games) =>
+            Results.Ok(games.ReplaceUnit(gameId, unitId, request)))
+            .WithName("ReplaceStarGruntUnit").WithTags("StarGrunt").WithSummary("Replaces a unit on the table.")
+            .Produces<StarGruntSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest).RequireGameToken<IStarGruntGameService>();
 
         app.MapPost("/api/stargrunt/games/{gameId:guid}/turns/begin", (Guid gameId, IStarGruntGameService games) =>
             Results.Ok(games.BeginTurn(gameId)))
@@ -317,6 +347,15 @@ public static class GroundCombatEndpoints
             .Produces<DirtsideGameCreatedResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
+        app.MapPost("/api/dirtside/games/join", (JoinGroundGameRequest request, IDirtsideGameService games) =>
+            Results.Ok(games.JoinByCode(request.JoinCode)))
+            .WithName("JoinDirtsideGameByCode")
+            .WithTags("Dirtside")
+            .WithSummary("Opens a game by room code.")
+            .RequireRateLimiting(RateLimitPolicies.RoomCodeLookup)
+            .Produces<GroundGameJoinedResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         app.MapGet("/api/dirtside/games/{gameId:guid}", (Guid gameId, IDirtsideGameService games) =>
             Results.Ok(games.GetSnapshot(gameId)))
             .WithName("GetDirtsideGame")
@@ -324,6 +363,18 @@ public static class GroundCombatEndpoints
             .WithSummary("Reads a game without changing it.")
             .Produces<DirtsideSnapshotDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireGameToken<IDirtsideGameService>();
+
+        app.MapPost("/api/dirtside/games/{gameId:guid}/end", (Guid gameId, EndGroundGameRequest request, IDirtsideGameService games) =>
+            Results.Ok(games.EndGame(gameId, request)))
+            .WithName("EndDirtsideGame").WithTags("Dirtside").WithSummary("Ends a game without calculating a winner.")
+            .Produces<DirtsideSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireGameToken<IDirtsideGameService>();
+
+        app.MapPut("/api/dirtside/games/{gameId:guid}/profile", (Guid gameId, SetDirtsideProfileRequest request, IDirtsideGameService games) =>
+            Results.Ok(games.SetProfile(gameId, request)))
+            .WithName("SetDirtsideProfile").WithTags("Dirtside").WithSummary("Sets the game's rules profile.")
+            .Produces<DirtsideSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireGameToken<IDirtsideGameService>();
 
         app.MapPost("/api/dirtside/games/{gameId:guid}/units", (
@@ -337,6 +388,15 @@ public static class GroundCombatEndpoints
             .Produces<DirtsideSnapshotDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireGameToken<IDirtsideGameService>();
+
+        app.MapDelete("/api/dirtside/games/{gameId:guid}/units/{unitId}", (Guid gameId, string unitId, IDirtsideGameService games) =>
+            Results.Ok(games.RemovePlatoon(gameId, unitId)))
+            .WithName("RemoveDirtsideUnit").WithTags("Dirtside").WithSummary("Takes a platoon off the table.")
+            .Produces<DirtsideSnapshotDto>().RequireGameToken<IDirtsideGameService>();
+        app.MapPut("/api/dirtside/games/{gameId:guid}/units/{unitId}", (Guid gameId, string unitId, AddDirtsidePlatoonRequest request, IDirtsideGameService games) =>
+            Results.Ok(games.ReplacePlatoon(gameId, unitId, request)))
+            .WithName("ReplaceDirtsideUnit").WithTags("Dirtside").WithSummary("Replaces a platoon on the table.")
+            .Produces<DirtsideSnapshotDto>().ProducesProblem(StatusCodes.Status400BadRequest).RequireGameToken<IDirtsideGameService>();
 
         app.MapPost("/api/dirtside/games/{gameId:guid}/turns", (Guid gameId, IDirtsideGameService games) =>
             Results.Ok(games.BeginTurn(gameId)))

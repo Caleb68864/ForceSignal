@@ -48,7 +48,7 @@ describe('DirtsideView reopening', () => {
 
     render(<DirtsideView />);
 
-    expect(await screen.findByText('Reopened Ridge Line.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' })).toBeTruthy();
     expect(readGame).toHaveBeenCalledWith(handle);
     expect(screen.getByRole('heading', { name: 'Ridge Line' })).toBeTruthy();
   });
@@ -94,7 +94,7 @@ describe('DirtsideView reopening', () => {
     readGame.mockResolvedValue(snapshot);
     screen.getByRole('button', { name: 'Try Again' }).click();
 
-    expect(await screen.findByText('Reopened Ridge Line.')).toBeTruthy();
+    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' })).toBeTruthy();
     expect(readGame).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('heading', { name: 'Ridge Line' })).toBeTruthy();
   });
@@ -312,7 +312,7 @@ describe('DirtsideView status line', () => {
   afterEach(cleanup);
 
   function status() {
-    return screen.getAllByText((_, node) => node?.getAttribute('aria-live') === 'polite' && node.tagName === 'P')[0].textContent;
+    return document.querySelector('.next-step-notice')?.textContent ?? '';
   }
 
   it('says the turn ended rather than repeating an older entry when ending it logs nothing', async () => {
@@ -452,7 +452,7 @@ describe('DirtsideView battle log', () => {
     readGame.mockResolvedValue({ ...snapshot, log, logStart: 0 });
 
     const { container } = render(<DirtsideView />);
-    await screen.findByText('Reopened Ridge Line.');
+    await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' });
 
     const lines = container.querySelectorAll('[aria-label="Battle log"] li');
     expect(lines.length).toBe(300);

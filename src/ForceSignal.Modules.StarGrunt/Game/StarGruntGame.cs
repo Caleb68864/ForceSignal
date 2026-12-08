@@ -112,6 +112,28 @@ public sealed partial record StarGruntGame : IStarGruntBoard
         };
     }
 
+    /// <summary>Takes a unit off the table while the roster is open.</summary>
+    /// <param name="id">The unit to remove.</param>
+    /// <returns>The game with the unit removed.</returns>
+    /// <exception cref="ArgumentException">No such unit is on the table.</exception>
+    /// <exception cref="InvalidOperationException">The first turn has begun.</exception>
+    public StarGruntGame WithoutUnit(UnitId id)
+    {
+        if (!Units.TryGetValue(id, out var unit))
+        {
+            throw new ArgumentException($"There is no unit called '{id}' on the table.", nameof(id));
+        }
+
+        if (Session.TurnNumber > 0)
+        {
+            throw new InvalidOperationException(
+                $"The game has begun, so nothing can be taken off the table: {unit.Name} would restart turn {Session.TurnNumber} from nothing.");
+        }
+
+        var units = Units.Remove(id);
+        return this with { Units = units, Statuses = Statuses.Remove(id), Session = SessionForRoster(units) };
+    }
+
     /// <summary>Replaces a unit's status.</summary>
     /// <param name="unit">The unit.</param>
     /// <param name="edit">What to change about it.</param>

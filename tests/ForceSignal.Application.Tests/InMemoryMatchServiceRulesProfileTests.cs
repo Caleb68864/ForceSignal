@@ -77,7 +77,8 @@ public sealed class InMemoryMatchServiceRulesProfileTests
 
         // The refusal above is a gate, not a wall: filling the profile in is the whole remedy, and
         // standing down and back up must not be needed to pick the change up.
-        Assert.Equal("OrderEntry", service.SetReady(owner.MatchId, owner.ParticipantToken, true).Phase);
+        service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        Assert.Equal("OrderEntry", TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken).Phase);
     }
 
     [Fact]
@@ -104,7 +105,8 @@ public sealed class InMemoryMatchServiceRulesProfileTests
         Assert.DoesNotContain(null, updated.Rules.PointDefenseKills);
         Assert.DoesNotContain(null, updated.Rules.Turnaround);
         Assert.Equal(TestRules.Invented.BeamDamage.Length, updated.Rules.BeamDamage.Length);
-        Assert.Equal("OrderEntry", service.SetReady(owner.MatchId, owner.ParticipantToken, true).Phase);
+        service.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        Assert.Equal("OrderEntry", TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken).Phase);
     }
 
     [Fact]
@@ -301,9 +303,10 @@ public sealed class InMemoryMatchServiceRulesProfileTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(owner.ParticipantToken));
             service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(opponent.ParticipantToken));
-            service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+            TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
 
             return new NeedleTable(service, dice, owner.MatchId, owner.ParticipantToken, attacker.Id, target.Id, needleId);
         }
@@ -360,6 +363,7 @@ public sealed class InMemoryMatchServiceRulesProfileTests
         {
             Service.SetReady(MatchId, OwnerToken, true);
             Service.SetReady(MatchId, OpponentToken, true);
+            TestFlow.StartBattle(Service, MatchId, OwnerToken);
         }
 
         public MatchSnapshotDto Fly(Guid groupId, decimal x, decimal y) =>

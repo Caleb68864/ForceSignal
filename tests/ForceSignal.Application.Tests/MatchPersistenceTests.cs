@@ -70,6 +70,7 @@ public sealed partial class MatchPersistenceTests
         var fleet = before.CreateFleet(owner.MatchId, new CreateFleetRequest(owner.ParticipantToken, "Blue", null)).Fleets.Single();
         var shipId = before.CreateShip(fleet.Id, Ship(owner.ParticipantToken, "Valiant")).Ships.Single().Id;
         before.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        TestFlow.StartBattle(before, owner.MatchId, owner.ParticipantToken);
 
         var order = new MovementOrder(1, 0, TurnDirection.None);
         var locked = before.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, shipId, order, "the-only-copy-is-in-the-browser"));

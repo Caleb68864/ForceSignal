@@ -26,7 +26,7 @@ public sealed class InMemoryMatchServicePreviewTests
         table.Service.CommitOrder(table.MatchId, new CommitOrderRequest(table.OwnerToken, table.Ship.Id, order, "salt"));
         table.CloseOrders();
         table.Service.RevealOrder(table.MatchId, new RevealOrderRequest(table.OwnerToken, table.Ship.Id, order, "salt"));
-        var moved = table.Service.AdvanceTurn(table.MatchId, table.OwnerToken).Ships.Single(s => s.Id == table.Ship.Id);
+        var moved = TestFlow.FinishMovement(table.Service, table.MatchId, table.OwnerToken).Ships.Single(s => s.Id == table.Ship.Id);
 
         var endpoint = preview.Path[^1];
         Assert.Equal(moved.PositionX, endpoint.X);
@@ -345,7 +345,8 @@ public sealed class InMemoryMatchServicePreviewTests
         public void MarkBothReady()
         {
             Service.SetReady(MatchId, OwnerToken, true);
-            Assert.Equal("OrderEntry", Service.SetReady(MatchId, OpponentToken, true).Phase);
+            Service.SetReady(MatchId, OpponentToken, true);
+            Assert.Equal("OrderEntry", TestFlow.StartBattle(Service, MatchId, OwnerToken).Phase);
         }
 
         /// <summary>

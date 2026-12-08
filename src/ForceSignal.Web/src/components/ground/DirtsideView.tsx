@@ -5,7 +5,7 @@ import * as api from '../../lib/dirtsideApi.ts';
 import type { ChitPotDraft } from '../../lib/chitPot.ts';
 import { chitPotSummary, emptyChitPotDraft, toChitPotInput } from '../../lib/chitPot.ts';
 import type { ElementCard } from '../../lib/dirtsideCard.ts';
-import { newElementCard, toElementInputs } from '../../lib/dirtsideCard.ts';
+import { newElementCard, newWeaponCard, toElementInputs } from '../../lib/dirtsideCard.ts';
 import type { DirtsideProfileDraft } from '../../lib/dirtsideProfile.ts';
 import {
   emptyProfileDraft,
@@ -78,6 +78,7 @@ export function DirtsideView() {
   const busyRef = useRef(false);
 
   const [gameName, setGameName] = useState('Dirtside');
+  const [joinText, setJoinText] = useState('');
   const [platoonForm, setPlatoonForm] = useState({
     name: 'Alpha Troop',
     side: 'blue',
@@ -91,6 +92,7 @@ export function DirtsideView() {
   // The elements themselves, per kind. These used to be one set of fields stamped onto every element
   // and opened on invented numbers; see dirtsideCard.ts.
   const [cards, setCards] = useState<ElementCard[]>(() => [newElementCard()]);
+  const [editingPlatoonId, setEditingPlatoonId] = useState<string | null>(null);
   // Who can see the next move, by tape and eyeball. Cleared by the move it was asked about.
   const [watchers, setWatchers] = useState<string[]>([]);
 
@@ -187,6 +189,15 @@ export function DirtsideView() {
     }
   }
 
+  async function joinByCode(code: string) {
+    try {
+      const joining = await api.joinByCode(code);
+      await join(joining);
+    } catch (error) {
+      fail(error instanceof ApiRequestError && error.status === 404 ? new Error('That room code does not open a game on this server.') : error);
+    }
+  }
+
   async function start() {
     if (busyRef.current) {
       return;
@@ -275,6 +286,13 @@ export function DirtsideView() {
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [game]);
   const link = useGroundLive('dirtside', snapshot ? game : null, followChange);
+  useEffect(() => {
+    if (editingPlatoonId && !snapshot?.units.some((unit) => unit.id === editingPlatoonId)) {
+      setEditingPlatoonId(null);
+      setPlatoonForm({ name: 'Alpha Troop', side: 'blue', kind: 'Armour', isCybertank: false, qualityDie: '', leadershipValue: '' });
+      setCards([newElementCard()]);
+    }
+  }, [editingPlatoonId, snapshot]);
 
   // A stored game is reopened on mount. One the server no longer has, or no longer lets this
   // device into, is forgotten rather than left to fail every action.
@@ -329,6 +347,10 @@ export function DirtsideView() {
           game code plays it. Every number you enter comes off your own record cards - this app ships
           none of them.
         </p>
+        {game ? null : <GroundJoin busy={busy} onJoin={(handle) => void join(handle)} onJoinByCode={(code) => void joinByCode(code)} onTextChange={setJoinText} />}
+        <span className="label module-title">Start a new game</span>
+        <details className="game-numbers new-game" open={joinText.trim() === ''}>
+          <summary>Numbers for a new game</summary>
         <label>
           Game name
           <input value={gameName} onChange={(event) => setGameName(event.target.value)} />
@@ -578,8 +600,8 @@ export function DirtsideView() {
           </button>
         ) : null}
         {game ? <button className="ghost" type="button" onClick={leave}>Forget Last Game</button> : null}
+        </details>
         <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
-        {game ? null : <GroundJoin busy={busy} onJoin={(handle) => void join(handle)} />}
       </section>
     );
   }
@@ -600,6 +622,7 @@ export function DirtsideView() {
     activeSide: snapshot.activeSide,
     activatingName: activating?.name ?? null,
     unitCount: snapshot.units.length,
+    concluded: snapshot.concluded,
     units: snapshot.units.map((unit) => ({
       side: unit.side,
       canActivate: unit.canActivate,
@@ -627,8 +650,10 @@ export function DirtsideView() {
   return (
     <section className="panel" aria-label="Dirtside">
       <h2>{snapshot.name}</h2>
+      {snapshot.concluded ? <p>This game was ended by {snapshot.concluded.concludedBy}.</p> : null}
       <GroundNextStep
         step={step}
+        notice={{ text: message, isError: messageIsError }}
         action={
           step.primary === 'begin-turn' ? { label: 'Begin Turn', disabled: busy, onClick: () => void run(() => api.beginTurn(game), undefined, 'Turn opened.') }
             : step.primary === 'end-turn' ? { label: 'End Turn', disabled: busy, onClick: () => void run(() => api.endTurn(game), undefined, 'Turn ended.') }
@@ -681,8 +706,7 @@ export function DirtsideView() {
           Firer walk: {firerWalkSummary(snapshot.profile)}
         </p>
       </details>
-      <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
-      <GroundShare game={game} link={link} />
+      <GroundShare game={game} link={link} joinCode={snapshot.joinCode} />
 
       {/* One button highlighted - the one the next-step line names - and the rest off when the turn
           is not at their point (playtest M9: Begin Turn stayed highlighted mid-turn, and "X Goes
@@ -691,7 +715,7 @@ export function DirtsideView() {
         <button
           type="button"
           className={primaryWhen(step.primary === 'begin-turn')}
-          disabled={busy || !['NotStarted', 'TurnEnded'].includes(snapshot.phase)}
+          disabled={busy || Boolean(snapshot.concluded) || !['NotStarted', 'TurnEnded'].includes(snapshot.phase)}
           onClick={() => void run(() => api.beginTurn(game), undefined, 'Turn opened.')}
         >
           Begin Turn
@@ -701,7 +725,7 @@ export function DirtsideView() {
             key={`first-${side}`}
             className={primaryWhen(step.primary === 'choose-first')}
             type="button"
-            disabled={busy || snapshot.phase !== 'ChoosingFirstActivator'}
+            disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'ChoosingFirstActivator'}
             onClick={() => void run(() => api.chooseFirstActivator(game, side, true), undefined, `${side} takes the first activation.`)}
           >
             {side} Goes First
@@ -712,7 +736,7 @@ export function DirtsideView() {
             key={`pass-${side}`}
             className={primaryWhen(step.primary === 'pass' && step.side === side)}
             type="button"
-            disabled={busy || snapshot.phase !== 'Activating' || Boolean(activating) || (Boolean(snapshot.activeSide) && snapshot.activeSide !== side)}
+            disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'Activating' || Boolean(activating) || (Boolean(snapshot.activeSide) && snapshot.activeSide !== side)}
             onClick={() => void run(() => api.pass(game, side), undefined, `${side} passed.`)}
           >
             {side} Passes
@@ -721,11 +745,16 @@ export function DirtsideView() {
         <button
           className={primaryWhen(step.primary === 'end-turn')}
           type="button"
-          disabled={busy || snapshot.phase !== 'Activating' || Boolean(activating)}
+          disabled={busy || Boolean(snapshot.concluded) || snapshot.phase !== 'Activating' || Boolean(activating)}
           onClick={() => void run(() => api.endTurn(game), undefined, 'Turn ended.')}
         >
           End Turn
         </button>
+        {!snapshot.concluded ? <button className="ghost" type="button" disabled={busy} onClick={() => {
+          if (window.confirm('End this game for everyone? Nothing more can be played in it.')) {
+            void run(() => api.endGame(game, 'a device'), 'Game ended.');
+          }
+        }}>Finish Game</button> : null}
         <button className="ghost" type="button" disabled={busy} onClick={leave}>Leave Game</button>
       </div>
 
@@ -763,10 +792,10 @@ export function DirtsideView() {
                 return (
                   <div key={id} className="table-fields">
                     <span className="label">{name}</span>
-                    <button type="button" disabled={busy} aria-label={`Fire with ${name}`} onClick={() => void run(() => api.answerOpportunityFire(game, id))}>
+                    <button type="button" disabled={busy || Boolean(snapshot.concluded)} aria-label={`Fire with ${name}`} onClick={() => void run(() => api.answerOpportunityFire(game, id))}>
                       Fire
                     </button>
-                    <button type="button" className="ghost" disabled={busy} aria-label={`Let it go ${name}`} onClick={() => void run(() => api.declineOpportunityFire(game, id))}>
+                    <button type="button" className="ghost" disabled={busy || Boolean(snapshot.concluded)} aria-label={`Let it go ${name}`} onClick={() => void run(() => api.declineOpportunityFire(game, id))}>
                       Let It Go
                     </button>
                   </div>
@@ -824,7 +853,7 @@ export function DirtsideView() {
                 type="button"
                 className="ghost"
                 aria-label={`Move ${element.name}`}
-                disabled={busy || element.hasMoved || element.hasStoodDown || Boolean(element.isImmobilised)}
+                disabled={busy || Boolean(snapshot.concluded) || element.hasMoved || element.hasStoodDown || Boolean(element.isImmobilised)}
                 title={element.isImmobilised
                   ? 'A Mobility chit took its tracks. It will never move again, though it may still fire.'
                   : element.hasStoodDown ? 'It sat this one out, so it is out for the turn.' : undefined}
@@ -841,7 +870,7 @@ export function DirtsideView() {
                 type="button"
                 className="ghost"
                 aria-label={`Stand down ${element.name}`}
-                disabled={busy || element.hasMoved || element.hasTakenCombatAction || element.hasStoodDown}
+                disabled={busy || Boolean(snapshot.concluded) || element.hasMoved || element.hasTakenCombatAction || element.hasStoodDown}
                 title="Sitting out gives up its go for the whole turn, so it cannot follow a move or a shot."
                 onClick={() => void run(() => api.standDown(game, element.id))}
               >
@@ -851,7 +880,7 @@ export function DirtsideView() {
                 type="button"
                 className="ghost"
                 aria-label={`Area defence sensors ${element.areaDefenceSensorsLive ? 'off' : 'on'} for ${element.name}`}
-                disabled={busy || element.hasTakenCombatAction || element.hasStoodDown}
+                disabled={busy || Boolean(snapshot.concluded) || element.hasTakenCombatAction || element.hasStoodDown}
                 title="Spends its one combat action, and buys interception for the rest of the turn."
                 onClick={() => void run(() => api.setSensors(game, element.id, !element.areaDefenceSensorsLive))}
               >
@@ -876,7 +905,7 @@ export function DirtsideView() {
                   type="button"
                   className="ghost"
                   aria-label={`Intercept with ${element.name}`}
-                  disabled={busy}
+                  disabled={busy || Boolean(snapshot.concluded)}
                   title={element.canIntercept
                     ? 'Eligible to answer - and answering is refused: this app has no interception rules, and will say which are missing.'
                     : element.whyItCannotIntercept ?? undefined}
@@ -890,7 +919,7 @@ export function DirtsideView() {
                   type="button"
                   className="ghost"
                   aria-label={`Recover systems on ${element.name}`}
-                  disabled={busy || !element.canRecoverSystems}
+                disabled={busy || Boolean(snapshot.concluded) || !element.canRecoverSystems}
                   title={element.canRecoverSystems
                     ? 'Spends its one combat action on getting the marker off. A miss can be tried again next activation.'
                     : element.whyItCannotRecoverSystems ?? undefined}
@@ -903,7 +932,7 @@ export function DirtsideView() {
                 type="button"
                 className="ghost"
                 aria-label={`Aim ${element.name}`}
-                disabled={busy || !canStillFire(element)}
+                disabled={busy || Boolean(snapshot.concluded) || !canStillFire(element)}
                 onClick={() => setShot((current) => ({ ...current, elementId: element.id, weapon: '' }))}
               >
                 Aim This One
@@ -1028,7 +1057,7 @@ export function DirtsideView() {
           <div className="quick-actions">
             <button
               type="button"
-              disabled={busy || !firing || !targetUnit}
+              disabled={busy || Boolean(snapshot.concluded) || !firing || !targetUnit}
               onClick={() => void run(() => api.fire(game, {
                 elementId: firing?.id ?? '',
                 weapon: shot.weapon || firing?.weapons[0] || '',
@@ -1047,7 +1076,7 @@ export function DirtsideView() {
             <button
               type="button"
               className={primaryWhen(snapshot.canEndActivation)}
-              disabled={busy || !snapshot.canEndActivation}
+              disabled={busy || Boolean(snapshot.concluded) || !snapshot.canEndActivation}
               title={snapshot.whyActivationCannotEnd ?? undefined}
               onClick={() => void run(() => api.endActivation(game), undefined, 'Activation ended.')}
             >
@@ -1078,6 +1107,22 @@ export function DirtsideView() {
             isActivating={unit.id === snapshot.activatingUnitId}
             waitingOnAnother={Boolean(snapshot.activatingUnitId) && unit.id !== snapshot.activatingUnitId}
             busy={busy}
+            rosterOpen={snapshot.turnNumber === 0 && !snapshot.concluded}
+            onEdit={() => {
+              setEditingPlatoonId(unit.id);
+              setPlatoonForm({ name: unit.name, side: unit.side, kind: unit.kind, isCybertank: unit.isCybertank, qualityDie: unit.qualityDie ?? '', leadershipValue: unit.leadershipValue == null ? '' : String(unit.leadershipValue) });
+              const grouped = new Map<string, typeof unit.elements>();
+              unit.elements.forEach((element) => {
+                const baseName = element.name.replace(/ \d+$/, '');
+                grouped.set(baseName, [...(grouped.get(baseName) ?? []), element]);
+              });
+              setCards([...grouped.entries()].map(([name, elements]) => {
+                const first = elements[0];
+                if (!first) return newElementCard();
+                return { copies: elements.length, name, fireControl: 'Basic', signature: 0, armourValue: 0, movement: first.movement, hasBackupSystems: first.hasBackupSystems ?? false, assaultChits: first.assaultChits == null ? '' : String(first.assaultChits), killThreshold: first.killThreshold == null ? '' : String(first.killThreshold), weapons: first.weapons.length > 0 ? first.weapons.map((weaponName) => ({ ...newWeaponCard(), name: weaponName })) : [newWeaponCard()] };
+              }));
+            }}
+            onRemove={() => window.confirm(`Remove ${unit.name} from the table?`) && void run(() => api.removePlatoon(game, unit.id), `${unit.name} removed.`)}
             onActivate={() => void run(() => api.beginActivation(game, unit.side, unit.id), undefined, `${unit.name} activated.`)}
           />
         ))}
@@ -1087,7 +1132,7 @@ export function DirtsideView() {
 
       {/* The roster closes at the first turn: the server rebuilds the session from it, so a platoon
           added later would restart the game from nothing, and it refuses. */}
-      {snapshot.turnNumber === 0 ? (
+      {snapshot.turnNumber === 0 && !snapshot.concluded ? (
         <div className="card-module" aria-label="Add platoon">
           <span className="label module-title">Add a platoon</span>
           <Explain topic="a record card">
@@ -1095,8 +1140,8 @@ export function DirtsideView() {
             5 for the smallest. A weapon on a fixed mount can be fired before moving, never after.
           </Explain>
           <div className="table-fields">
-            <label>Name<input value={platoonForm.name} onChange={(e) => setPlatoonForm({ ...platoonForm, name: e.target.value })} /></label>
-            <label>Side<input value={platoonForm.side} onChange={(e) => setPlatoonForm({ ...platoonForm, side: e.target.value })} /></label>
+            <label>Name<input value={platoonForm.name} readOnly={editingPlatoonId !== null} onChange={(e) => setPlatoonForm({ ...platoonForm, name: e.target.value })} /></label>
+            <label>Side<input value={platoonForm.side} readOnly={editingPlatoonId !== null} onChange={(e) => setPlatoonForm({ ...platoonForm, side: e.target.value })} /></label>
             <label>
               Kind
               <select value={platoonForm.kind} onChange={(e) => setPlatoonForm({ ...platoonForm, kind: e.target.value })}>
@@ -1148,11 +1193,11 @@ export function DirtsideView() {
           </div>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || Boolean(snapshot.concluded)}
             onClick={() => {
               const leadershipValue = optionalWholeNumber(platoonForm.leadershipValue, 0, 9);
-              void run(() => api.addPlatoon(game, {
-                id: newId(),
+              const payload = {
+                id: editingPlatoonId ?? newId(),
                 name: platoonForm.name,
                 side: platoonForm.side,
                 kind: platoonForm.kind,
@@ -1160,11 +1205,19 @@ export function DirtsideView() {
                 ...(platoonForm.qualityDie ? { qualityDie: platoonForm.qualityDie } : {}),
                 ...(leadershipValue === undefined ? {} : { leadershipValue }),
                 elements: toElementInputs(cards, newId),
-              }), `${platoonForm.name} joined ${platoonForm.side}.`);
+              };
+              void run(async () => {
+                const next = await (editingPlatoonId ? api.replacePlatoon(game, editingPlatoonId, payload) : api.addPlatoon(game, payload));
+                setEditingPlatoonId(null);
+                setPlatoonForm({ name: 'Alpha Troop', side: 'blue', kind: 'Armour', isCybertank: false, qualityDie: '', leadershipValue: '' });
+                setCards([newElementCard()]);
+                return next;
+              }, editingPlatoonId ? `${platoonForm.name} updated.` : `${platoonForm.name} joined ${platoonForm.side}.`);
             }}
           >
-            Add Platoon
+            {editingPlatoonId ? 'Save Platoon' : 'Add Platoon'}
           </button>
+          {editingPlatoonId ? <button className="ghost" type="button" disabled={busy} onClick={() => { setEditingPlatoonId(null); setPlatoonForm({ name: 'Alpha Troop', side: 'blue', kind: 'Armour', isCybertank: false, qualityDie: '', leadershipValue: '' }); setCards([newElementCard()]); }}>Cancel Edit</button> : null}
         </div>
       ) : null}
 
@@ -1176,13 +1229,16 @@ export function DirtsideView() {
   );
 }
 
-function PlatoonCard({ unit, isActivating, waitingOnAnother = false, busy, onActivate }: {
+function PlatoonCard({ unit, isActivating, waitingOnAnother = false, busy, onActivate, rosterOpen, onEdit, onRemove }: {
   unit: DirtsidePlatoonState;
   isActivating: boolean;
   /** Another platoon's activation is open. Said once, by the next-step line, not on every row. */
   waitingOnAnother?: boolean;
   busy: boolean;
   onActivate: () => void;
+  rosterOpen: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
 }) {
   return (
     <div className="table-fields">
@@ -1205,6 +1261,10 @@ function PlatoonCard({ unit, isActivating, waitingOnAnother = false, busy, onAct
       >
         {isActivating ? 'Activated' : 'Activate'}
       </button>
+      {rosterOpen ? <>
+        <button className="ghost" type="button" disabled={busy} aria-label={`Edit ${unit.name}`} onClick={onEdit}>Edit</button>
+        <button className="ghost" type="button" disabled={busy} aria-label={`Remove ${unit.name}`} onClick={onRemove}>Remove</button>
+      </> : null}
       {/* The refusal as text, not only as a tooltip on a control a keyboard cannot reach. */}
       {!unit.canActivate && !isActivating && !waitingOnAnother && !unit.hasActivated && unit.whyItCannotActivate ? (
         <p className="constraint-line">{unit.whyItCannotActivate}</p>

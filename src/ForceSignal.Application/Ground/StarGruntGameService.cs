@@ -19,8 +19,23 @@ public interface IStarGruntGameService : IGroundGameService
     /// <summary>Starts a game.</summary>
     StarGruntGameCreatedResponse CreateGame(CreateStarGruntGameRequest request);
 
+    /// <summary>Opens a game by its room code.</summary>
+    GroundGameJoinedResponse JoinByCode(string joinCode);
+
+    /// <summary>Sets or clears the rules profile before the first turn opens.</summary>
+    StarGruntSnapshotDto SetProfile(Guid gameId, SetStarGruntProfileRequest request);
+
+    /// <summary>Ends a game without calculating a winner.</summary>
+    StarGruntSnapshotDto EndGame(Guid gameId, EndGroundGameRequest request);
+
     /// <summary>Puts a unit on the table.</summary>
     StarGruntSnapshotDto AddUnit(Guid gameId, AddStarGruntUnitRequest request);
+
+    /// <summary>Removes a unit while the roster is open.</summary>
+    StarGruntSnapshotDto RemoveUnit(Guid gameId, string unitId);
+
+    /// <summary>Replaces a unit while the roster is open.</summary>
+    StarGruntSnapshotDto ReplaceUnit(Guid gameId, string unitId, AddStarGruntUnitRequest request);
 
     /// <summary>Reads a game without changing it.</summary>
     StarGruntSnapshotDto GetSnapshot(Guid gameId);
@@ -111,6 +126,7 @@ public sealed class StarGruntGameService : IStarGruntGameService
     private readonly IMatchStore _store;
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, Held> _games = [];
+    private readonly Dictionary<string, Guid> _joinCodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SkippedSave> _skippedSaves = [];
 
     /// <summary>
@@ -172,7 +188,11 @@ public sealed class StarGruntGameService : IStarGruntGameService
                     row.Token,
                     row.LastActivity,
                     ReadStoredProfile(row.Settings),
-                    ReadStoredLogStart(row.Settings));
+                    ReadStoredLogStart(row.Settings),
+                    ReadStoredConclusion(row.Settings),
+                    RoomCodes.FromId(saved.MatchId),
+                    OrderedUnits: [.. StarGruntGameSerialization.Restore(row.Game).Units.Keys.Select(id => id.Value)]);
+                _joinCodes[_games[saved.MatchId].JoinCode] = saved.MatchId;
             }
 #pragma warning disable CA1031 // Every failure is the same failure here: this row does not load.
             catch (Exception ex)
@@ -197,10 +217,45 @@ public sealed class StarGruntGameService : IStarGruntGameService
         {
             EvictIdleGames();
             var id = Guid.NewGuid();
-            var held = new Held(StarGruntGame.Create(name), 1, GroundGameGuards.NewToken(), DateTimeOffset.UtcNow, profile);
+            var joinCode = RoomCodes.FromId(id);
+            for (var attempt = 0; _joinCodes.ContainsKey(joinCode) && attempt < 32; attempt++)
+            {
+                id = Guid.NewGuid();
+                joinCode = RoomCodes.FromId(id);
+            }
+            if (_joinCodes.ContainsKey(joinCode))
+                throw new InvalidOperationException("No room code could be allocated. Close some finished games and try again.");
+            var held = new Held(StarGruntGame.Create(name), 1, GroundGameGuards.NewToken(), DateTimeOffset.UtcNow, profile, JoinCode: joinCode);
             _games[id] = held;
+            _joinCodes[joinCode] = id;
             Persist(id, held);
             return new StarGruntGameCreatedResponse(id, ToSnapshot(id, held), held.Token);
+        }
+    }
+
+    /// <inheritdoc />
+    public StarGruntSnapshotDto SetProfile(Guid gameId, SetStarGruntProfileRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var profile = StarGruntRulesProfileMapping.FromRequest(request.Profile);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            if (held.Game.Session.TurnNumber > 0)
+                throw new InvalidOperationException("The numbers are settled once the first turn opens.");
+
+            var conflicts = profile.LeadershipValues.IsEntered
+                ? held.UnitOrder.Select(id => held.Game.Units[new UnitId(id)])
+                    .Where(unit => unit.LeadershipValue is { } value && LeadershipRefusal(value, profile.LeadershipValues, unit.Name) is not null)
+                    .Select(unit => $"{unit.Name} ({unit.LeadershipValue})")
+                    .ToArray()
+                : [];
+            if (conflicts.Length > 0)
+                throw new InvalidOperationException($"These units' Leadership Values are outside the range you entered: {string.Join(", ", conflicts)}. Change the units or the range.");
+
+            _games[gameId] = held with { Profile = profile };
+            return Store(gameId, held.Game);
         }
     }
 
@@ -224,6 +279,20 @@ public sealed class StarGruntGameService : IStarGruntGameService
     }
 
     /// <inheritdoc />
+    public StarGruntSnapshotDto EndGame(Guid gameId, EndGroundGameRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            if (held.Concluded is not null) throw new InvalidOperationException("This game has already been ended.");
+            var label = string.IsNullOrWhiteSpace(request.ConcludedBy) ? "a device" : GroundGameGuards.Truncate(request.ConcludedBy);
+            _games[gameId] = held with { Concluded = new GroundConcludedDto(DateTimeOffset.UtcNow, label) };
+            return Store(gameId, held.Game.WithLog($"Game ended by {label}."));
+        }
+    }
+
+    /// <inheritdoc />
     public StarGruntSnapshotDto AddUnit(Guid gameId, AddStarGruntUnitRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -231,6 +300,7 @@ public sealed class StarGruntGameService : IStarGruntGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             GroundGameGuards.RequireRoom(held.Game.Units.Count, GroundGameGuards.MaxUnitsPerGame, "units");
             var unit = ToDefinition(request, held.Profile.LeadershipValues);
             if (held.Game.HasUnit(unit.Id))
@@ -238,11 +308,55 @@ public sealed class StarGruntGameService : IStarGruntGameService
                 throw new InvalidOperationException($"There is already a unit called '{unit.Id}' in this game.");
             }
 
+            _games[gameId] = held with { OrderedUnits = [.. held.UnitOrder, unit.Id.Value] };
             return Store(gameId, held.Game.WithUnit(unit));
         }
     }
 
     /// <inheritdoc />
+    public StarGruntSnapshotDto RemoveUnit(Guid gameId, string unitId)
+    {
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            var id = new UnitId(unitId);
+            if (!held.Game.HasUnit(id)) throw new NotFoundException("Unit was not found.");
+            _games[gameId] = held with { OrderedUnits = [.. held.UnitOrder.Where(unit => unit != id.Value)] };
+            return Store(gameId, held.Game.WithoutUnit(id));
+        }
+    }
+
+    /// <inheritdoc />
+    public StarGruntSnapshotDto ReplaceUnit(Guid gameId, string unitId, AddStarGruntUnitRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            var held = Find(gameId);
+            RequireOpen(held);
+            var id = new UnitId(unitId);
+            if (!held.Game.HasUnit(id)) throw new NotFoundException("Unit was not found.");
+            var removed = held.Game.WithoutUnit(id);
+            var unit = ToDefinition(request with { Id = unitId }, held.Profile.LeadershipValues);
+            GroundGameGuards.RequireRoom(removed.Units.Count, GroundGameGuards.MaxUnitsPerGame, "units");
+            return Store(gameId, removed.WithUnit(unit));
+        }
+    }
+
+    /// <inheritdoc />
+    public GroundGameJoinedResponse JoinByCode(string joinCode)
+    {
+        lock (_gate)
+        {
+            var normalized = RoomCodes.Normalize(joinCode);
+            if (string.IsNullOrWhiteSpace(normalized) || !_joinCodes.TryGetValue(normalized, out var gameId))
+                throw new NotFoundException("That room code does not open a game on this server.");
+            var held = Find(gameId);
+            return new GroundGameJoinedResponse(gameId, held.Token);
+        }
+    }
+
     public StarGruntSnapshotDto GetSnapshot(Guid gameId)
     {
         lock (_gate)
@@ -334,6 +448,7 @@ public sealed class StarGruntGameService : IStarGruntGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             var unit = new UnitId(request.UnitId);
             if (!held.Game.HasUnit(unit))
             {
@@ -442,6 +557,7 @@ public sealed class StarGruntGameService : IStarGruntGameService
         lock (_gate)
         {
             var held = Find(gameId);
+            RequireOpen(held);
             var outcome = command(held.Game, held);
             return outcome.IsAllowed
                 ? Store(gameId, outcome.Value!)
@@ -485,6 +601,12 @@ public sealed class StarGruntGameService : IStarGruntGameService
         return ToSnapshot(gameId, held);
     }
 
+    private static void RequireOpen(Held held)
+    {
+        if (held.Concluded is { } concluded)
+            throw new InvalidOperationException($"This game was ended by {concluded.ConcludedBy}. Nothing more can be played.");
+    }
+
     private void Persist(Guid gameId, Held held) =>
         _store.Save(
             gameId,
@@ -507,12 +629,13 @@ public sealed class StarGruntGameService : IStarGruntGameService
     /// retired every stored StarGrunt game on the machine.
     /// </remarks>
     private static string? WriteSettings(Held held) =>
-        held.Profile.IsBlank && held.LogStart == 0
+        held.Profile.IsBlank && held.LogStart == 0 && held.Concluded is null
             ? null
             : JsonSerializer.Serialize(
                 new StoredSettings(
                     held.Profile.IsBlank ? null : StarGruntRulesProfileMapping.ToDto(held.Profile),
-                    held.LogStart),
+                    held.LogStart,
+                    held.Concluded),
                 SettingsJson);
 
     /// <summary>How many log lines this game has dropped off the front, or 0 when the row does not say.</summary>
@@ -528,6 +651,12 @@ public sealed class StarGruntGameService : IStarGruntGameService
         {
             return 0;
         }
+    }
+
+    private static GroundConcludedDto? ReadStoredConclusion(string? settings)
+    {
+        try { return string.IsNullOrWhiteSpace(settings) ? null : JsonSerializer.Deserialize<StoredSettings>(settings, SettingsJson)?.Concluded; }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>
@@ -582,7 +711,7 @@ public sealed class StarGruntGameService : IStarGruntGameService
         foreach (var gameId in stale)
         {
             // Gone on purpose, so the stored copy goes too; otherwise the next restart undoes it.
-            _games.Remove(gameId);
+            if (_games.Remove(gameId, out var evicted)) _joinCodes.Remove(evicted.JoinCode);
             _store.Remove(gameId);
         }
 
@@ -649,9 +778,12 @@ public sealed class StarGruntGameService : IStarGruntGameService
     /// </para>
     /// </remarks>
     private static int Leadership(int value, LeadershipRange range, string unitName) =>
-        range.WhyRefused(value, unitName) is { } refusal
+        LeadershipRefusal(value, range, unitName) is { } refusal
             ? throw new InvalidOperationException(refusal)
             : value;
+
+    private static string? LeadershipRefusal(int value, LeadershipRange range, string unitName) =>
+        range.WhyRefused(value, unitName);
 
     /// <summary>Turns a face count into a rung of the ladder, refusing anything that is not one.</summary>
     /// <remarks>
@@ -731,7 +863,9 @@ public sealed class StarGruntGameService : IStarGruntGameService
             // is what lets a screen say so before the first shot is refused, rather than after.
             StarGruntRulesProfileMapping.ToDto(held.Profile),
             // Where the first line of Log sits in the game's whole history; see Dirtside's snapshot.
-            held.LogStart);
+            held.LogStart,
+            held.Concluded,
+            held.JoinCode);
     }
 
     private static StarGruntUnitDto ToUnitDto(
@@ -789,16 +923,30 @@ public sealed class StarGruntGameService : IStarGruntGameService
     /// playable state and not an error - it is the first shot that says what is missing.
     /// </param>
     /// <param name="LogStart">How many log lines have been dropped off the front at the ceiling.</param>
+    /// <param name="Concluded">When this game ended and the device that ended it.</param>
+    /// <param name="JoinCode">The room code derived from this game's identifier.</param>
+    /// <param name="OrderedUnits">Unit identifiers in the order they were added.</param>
     private sealed record Held(
         StarGruntGame Game,
         long Version,
         string Token,
         DateTimeOffset LastActivity,
         StarGruntRulesProfile Profile,
-        int LogStart = 0);
+        int LogStart = 0,
+        GroundConcludedDto? Concluded = null,
+        string JoinCode = "",
+        string[]? OrderedUnits = null)
+    {
+        public IEnumerable<string> UnitOrder => OrderedUnits ?? Game.Units.Keys.Select(id => id.Value);
+    }
 
     /// <summary>What the stored row's settings field holds for this engine.</summary>
     /// <param name="Profile">The range table, or null when nobody entered one.</param>
     /// <param name="LogStart">How many log lines have been dropped off the front at the ceiling.</param>
-    private sealed record StoredSettings(StarGruntRulesProfileDto? Profile = null, int LogStart = 0);
+    /// <param name="Concluded">When this game ended and the device that ended it.</param>
+    private sealed record StoredSettings(
+        StarGruntRulesProfileDto? Profile = null,
+        int LogStart = 0,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        GroundConcludedDto? Concluded = null);
 }

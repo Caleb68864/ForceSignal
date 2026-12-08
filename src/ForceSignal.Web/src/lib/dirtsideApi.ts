@@ -7,7 +7,7 @@
  * server has the engine switched on, so `readFeatures` is asked first.
  */
 
-import { get, post } from './api.ts';
+import { del, get, post, put } from './api.ts';
 import type {
   DirtsideFirerWalk,
   DirtsideGameCreated,
@@ -17,8 +17,18 @@ import type {
   GameHandle,
 } from '../types.ts';
 
+/** Opens a game from its spoken room code. */
+export function joinByCode(code: string) {
+  return post<GameHandle>('/api/dirtside/games/join', { joinCode: code });
+}
+
 function gameAuth(game: GameHandle) {
   return { 'X-Game-Token': game.token };
+}
+
+/** Ends the game and records which device did it. */
+export function endGame(game: GameHandle, concludedBy?: string) {
+  return post<DirtsideSnapshot>(`/api/dirtside/games/${game.gameId}/end`, { concludedBy }, undefined, gameAuth(game));
 }
 
 /**
@@ -75,6 +85,14 @@ export function createGame(
     ...(chitPot ? { chitPot } : {}),
     ...(profile ? { profile } : {}),
   });
+}
+
+/** Sets or clears the rules profile, and replaces the chit pot when one is supplied. */
+export function setProfile(game: GameHandle, profile: DirtsideRulesProfileInput | null, chitPot?: DirtsideChitPotInput) {
+  return put<DirtsideSnapshot>(`/api/dirtside/games/${game.gameId}/profile`, {
+    profile,
+    ...(chitPot ? { chitPot } : {}),
+  }, undefined, gameAuth(game));
 }
 
 /** Reads a game back. */
@@ -141,6 +159,14 @@ export function addPlatoon(game: GameHandle, platoon: {
   }[];
 }) {
   return post<DirtsideSnapshot>(`/api/dirtside/games/${game.gameId}/units`, platoon, undefined, gameAuth(game));
+}
+
+export function removePlatoon(game: GameHandle, platoonId: string) {
+  return del<DirtsideSnapshot>(`/api/dirtside/games/${game.gameId}/units/${platoonId}`, undefined, gameAuth(game));
+}
+
+export function replacePlatoon(game: GameHandle, platoonId: string, platoon: Parameters<typeof addPlatoon>[1]) {
+  return put<DirtsideSnapshot>(`/api/dirtside/games/${game.gameId}/units/${platoonId}`, platoon, undefined, gameAuth(game));
 }
 
 /** Opens the next turn. */

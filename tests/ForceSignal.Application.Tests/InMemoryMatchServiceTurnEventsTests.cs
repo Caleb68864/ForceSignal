@@ -207,6 +207,7 @@ public sealed class InMemoryMatchServiceTurnEventsTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             return new Table(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, lance, hawk, picket, bulwark, beam, strike);
         }
 
@@ -218,7 +219,7 @@ public sealed class InMemoryMatchServiceTurnEventsTests
             Service.MoveFighterGroup(MatchId, new MoveFighterGroupRequest(OwnerToken, HawkId, 38, 24));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OwnerToken));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OpponentToken));
-            var firing = Service.AdvanceTurn(MatchId, OwnerToken);
+            var firing = TestFlow.FinishMovement(Service, MatchId, OwnerToken);
             Assert.Equal("Firing", firing.Phase);
 
             Service.FireWeapon(MatchId, new FireWeaponRequest(OwnerToken, LanceId, PicketId, BeamId, 12));

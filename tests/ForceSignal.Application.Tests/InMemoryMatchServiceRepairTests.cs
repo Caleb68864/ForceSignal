@@ -375,6 +375,7 @@ public sealed class InMemoryMatchServiceRepairTests
 
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
 
             return new RepairTable(service, dice, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, ship.Id, mountId, enemy.Id, enemyNeedleId);
         }
@@ -445,7 +446,7 @@ public sealed class InMemoryMatchServiceRepairTests
         {
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OwnerToken));
             Service.DeclareOrdersComplete(MatchId, new DeclareOrdersCompleteRequest(OpponentToken));
-            return Service.AdvanceTurn(MatchId, OwnerToken);
+            return TestFlow.FinishMovement(Service, MatchId, OwnerToken);
         }
     }
 }

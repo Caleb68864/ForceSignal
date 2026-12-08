@@ -388,6 +388,8 @@ public sealed record StarGruntUnitDto(
 /// game's whole life. A client tells whether a command logged anything from the change in
 /// <c>LogStart + Log.Count</c>, which keeps moving after the length stops.
 /// </param>
+/// <param name="Concluded">When this game ended and the device that ended it, or null while it remains open.</param>
+/// <param name="JoinCode">The room code that opens this game.</param>
 public sealed record StarGruntSnapshotDto(
     Guid GameId,
     string Name,
@@ -401,7 +403,15 @@ public sealed record StarGruntSnapshotDto(
     IReadOnlyList<string> Log,
     long Version,
     StarGruntRulesProfileDto? Profile = null,
-    int LogStart = 0);
+    int LogStart = 0,
+    GroundConcludedDto? Concluded = null,
+    string? JoinCode = null);
+
+/// <summary>When a ground game ended and the device that ended it.</summary>
+public sealed record GroundConcludedDto(DateTimeOffset ConcludedAt, string ConcludedBy);
+
+/// <summary>The optional device label supplied when ending a ground game.</summary>
+public sealed record EndGroundGameRequest(string? ConcludedBy = null);
 
 /// <summary>What creating a game hands back.</summary>
 /// <param name="GameId">The new game's id.</param>
@@ -412,3 +422,13 @@ public sealed record StarGruntSnapshotDto(
 /// because the screen is a hot seat - one device, both sides.
 /// </param>
 public sealed record StarGruntGameCreatedResponse(Guid GameId, StarGruntSnapshotDto Snapshot, string Token);
+
+/// <summary>Replaces or clears the rules profile while the game is at turn zero.</summary>
+/// <param name="Profile">The player's rules table, or null when no table is entered.</param>
+public sealed record SetStarGruntProfileRequest(StarGruntRulesProfileDto? Profile);
+
+/// <summary>Looks up a ground game by its room code.</summary>
+public sealed record JoinGroundGameRequest(string JoinCode);
+
+/// <summary>The handle needed to open a ground game.</summary>
+public sealed record GroundGameJoinedResponse(Guid GameId, string Token);

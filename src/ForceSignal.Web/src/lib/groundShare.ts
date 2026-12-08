@@ -15,6 +15,12 @@ export function toGameCode(game: GameHandle): string {
 const gameIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const tokenPattern = /^[0-9a-f]{64}$/;
 
+/** Recognises a room code so Join can route it to the server. */
+export function looksLikeRoomCode(text: string): boolean {
+  if (text.includes(':')) return false;
+  return /^[a-z]+(?:[ ._-]+[a-z]+){3,}(?:[ ._-]*\d{1,4})?$/i.test(text.trim());
+}
+
 /**
  * Reads a pasted game code, or answers null when it is not one. Forgiving about what pasting does to
  * text - surrounding spaces, a line break, upper case - and about nothing else.

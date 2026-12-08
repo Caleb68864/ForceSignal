@@ -71,13 +71,14 @@ public sealed class InMemoryMatchServiceRestoreTests
             opponent.ParticipantToken, "Crimson", "Destroyer", 4, 6, 9, 10, 1, StartX: 32, StartY: 24)).Ships.Single(s => s.Name == "Crimson");
         source.SetReady(owner.MatchId, owner.ParticipantToken, true);
         source.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(source, owner.MatchId, owner.ParticipantToken);
         var order = new MovementOrder(1, 1, TurnDirection.Port, [new TurnManeuver(TurnDirection.Port, 1)]);
         var drift = new MovementOrder(0, 0, TurnDirection.None);
         source.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, attacker.Id, order, "b"));
         source.CommitOrder(owner.MatchId, new CommitOrderRequest(opponent.ParticipantToken, target.Id, drift, "r"));
         source.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, attacker.Id, order, "b"));
         source.RevealOrder(owner.MatchId, new RevealOrderRequest(opponent.ParticipantToken, target.Id, drift, "r"));
-        source.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        TestFlow.FinishMovement(source, owner.MatchId, owner.ParticipantToken);
         source.FireWeapon(owner.MatchId, new FireWeaponRequest(owner.ParticipantToken, attacker.Id, target.Id, weaponId, 8));
         var exported = source.GetSnapshot(owner.MatchId);
 
@@ -113,6 +114,7 @@ public sealed class InMemoryMatchServiceRestoreTests
         var ship = source.CreateShip(fleet.Id, new CreateShipRequest(
             owner.ParticipantToken, "Lone Star", "Cruiser", 4, 6, 3, 12, 2, StartX: 20, StartY: 24)).Ships.Single();
         source.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        TestFlow.StartBattle(source, owner.MatchId, owner.ParticipantToken);
         var order = new MovementOrder(1, 0, TurnDirection.None);
         var locked = source.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, ship.Id, order, "s"));
         Assert.Equal("OrdersLocked", locked.Phase);
@@ -126,7 +128,7 @@ public sealed class InMemoryMatchServiceRestoreTests
     }
 
     [Fact]
-    public void RestoreMatch_FromMovementExport_AppliesRestoredOrdersExactlyOnce()
+    public void RestoreMatch_FromMovementExport_RestoresResolvedMovement()
     {
         var source = new InMemoryMatchService();
         var owner = source.CreateMatch(new CreateMatchRequest("Solo", "Movement Source", Rules: TestRules.Invented));
@@ -134,30 +136,17 @@ public sealed class InMemoryMatchServiceRestoreTests
         var ship = source.CreateShip(fleet.Id, new CreateShipRequest(
             owner.ParticipantToken, "Lone Star", "Cruiser", 4, 6, 3, 12, 2, StartX: 20, StartY: 24)).Ships.Single();
         source.SetReady(owner.MatchId, owner.ParticipantToken, true);
+        source.StartMatch(owner.MatchId, new StartMatchRequest(owner.ParticipantToken));
         var order = new MovementOrder(1, 1, TurnDirection.Starboard, [new TurnManeuver(TurnDirection.Starboard, 1)]);
         source.CommitOrder(owner.MatchId, new CommitOrderRequest(owner.ParticipantToken, ship.Id, order, "s"));
-        var movement = source.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, ship.Id, order, "s"));
-        Assert.Equal("Movement", movement.Phase);
-
-        var service = new InMemoryMatchService();
-        var restored = service.RestoreMatch(source.GetSnapshot(owner.MatchId), null);
-        Assert.Equal("Movement", restored.RestoredPhase);
-
-        var seat = restored.Seats.Single();
-        var session = service.ClaimSeat(restored.MatchId, seat.ParticipantId, new ClaimSeatRequest(seat.DisplayName, restored.JoinCode));
-        var firing = service.AdvanceTurn(restored.MatchId, session.ParticipantToken);
-
-        // The restored order resolves once: velocity 6+1, course 3 starboard 1.
-        var moved = firing.Ships.Single();
+        var firing = source.RevealOrder(owner.MatchId, new RevealOrderRequest(owner.ParticipantToken, ship.Id, order, "s"));
         Assert.Equal("Firing", firing.Phase);
-        Assert.Equal(7, moved.CurrentVelocity);
-        Assert.Equal(4, moved.CurrentCourse);
+        Assert.Single(firing.MovementResults);
 
-        // Advancing again starts the next turn rather than re-applying movement.
-        var nextTurn = service.AdvanceTurn(restored.MatchId, session.ParticipantToken);
-        Assert.Equal("OrderEntry", nextTurn.Phase);
-        Assert.Equal(7, nextTurn.Ships.Single().CurrentVelocity);
-        Assert.Equal(4, nextTurn.Ships.Single().CurrentCourse);
+        var restored = new InMemoryMatchService().RestoreMatch(source.GetSnapshot(owner.MatchId), null);
+        Assert.Equal("Firing", restored.RestoredPhase);
+        Assert.False(restored.LockedOrdersDropped);
+        Assert.Single(restored.Snapshot.MovementResults);
     }
 
     [Fact]
@@ -176,10 +165,11 @@ public sealed class InMemoryMatchServiceRestoreTests
         var blueSeat = restored.Seats.Single(s => s.DisplayName == "Blue");
         var blueSession = service.ClaimSeat(restored.MatchId, blueSeat.ParticipantId, new ClaimSeatRequest("Blue", restored.JoinCode));
 
-        // Claiming the same seat again is refused.
+        // A device that already holds a seat cannot claim again (spec 10: an offline seat can be taken back,
+        // but only by a device holding no seat in this match).
         var doubleClaim = Assert.Throws<InvalidOperationException>(() =>
-            service.ClaimSeat(restored.MatchId, blueSeat.ParticipantId, new ClaimSeatRequest("Blue", restored.JoinCode)));
-        Assert.Contains("already been claimed", doubleClaim.Message, StringComparison.OrdinalIgnoreCase);
+            service.ClaimSeat(restored.MatchId, blueSeat.ParticipantId, new ClaimSeatRequest("Blue", restored.JoinCode, blueSession.ParticipantToken)));
+        Assert.Contains("already holds a seat", doubleClaim.Message, StringComparison.OrdinalIgnoreCase);
 
         // The claimed seat commands its own ship...
         var restoredBlueShip = restored.Snapshot.Ships.Single(s => s.Name == "Valiant");
@@ -408,7 +398,7 @@ public sealed class InMemoryMatchServiceRestoreTests
         var table = RestoreFixture.TwoFleetsReady("Destroyed Row");
         var redShip = table.Service.GetSnapshot(table.MatchId).Ships.Single(s => s.Name == "Crimson");
         table.Service.UpdateShipDamage(redShip.Id, new UpdateShipDamageRequest(table.OpponentToken, redShip.HullMax, redShip.ArmorMax, 0, 0, 0));
-        var exported = table.Service.GetSnapshot(table.MatchId);
+        var exported = table.Service.GetSnapshot(table.MatchId) with { Phase = "FleetSetup" };
         Assert.True(exported.Ships.Single(s => s.Name == "Crimson").IsDestroyed);
 
         var service = new InMemoryMatchService();
@@ -420,15 +410,15 @@ public sealed class InMemoryMatchServiceRestoreTests
 
         // The restored match is still playable: claim both seats, ready up, reach order entry
         // without the wreck blocking the gate.
+        string? ownerToken = null;
         foreach (var seat in restored.Seats)
         {
             var session = service.ClaimSeat(restored.MatchId, seat.ParticipantId, new ClaimSeatRequest(seat.DisplayName, restored.JoinCode));
-            var snapshot = service.SetReady(restored.MatchId, session.ParticipantToken, true);
-            if (seat == restored.Seats[^1])
-            {
-                Assert.Equal("OrderEntry", snapshot.Phase);
-            }
+            service.SetReady(restored.MatchId, session.ParticipantToken, true);
+            if (seat.Role == "Owner") ownerToken = session.ParticipantToken;
         }
+        var started = service.StartMatch(restored.MatchId, new StartMatchRequest(ownerToken!));
+        Assert.Equal("OrderEntry", started.Phase);
     }
 
     [Fact]
@@ -504,6 +494,7 @@ public sealed class InMemoryMatchServiceRestoreTests
                 opponent.ParticipantToken, "Crimson", "Destroyer", 4, 6, 9, 10, 1, StartX: 32, StartY: 24)).Ships.Single(s => s.Name == "Crimson");
             service.SetReady(owner.MatchId, owner.ParticipantToken, true);
             service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+            TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
             return new RestoreFixture(service, owner.MatchId, owner.ParticipantToken, opponent.ParticipantToken, blueShip.Id, redShip.Id);
         }
     }
@@ -538,9 +529,10 @@ public sealed class InMemoryMatchServiceRestoreTests
 
         service.SetReady(owner.MatchId, owner.ParticipantToken, true);
         service.SetReady(owner.MatchId, opponent.ParticipantToken, true);
+        TestFlow.StartBattle(service, owner.MatchId, owner.ParticipantToken);
         service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(owner.ParticipantToken));
         service.DeclareOrdersComplete(owner.MatchId, new DeclareOrdersCompleteRequest(opponent.ParticipantToken));
-        var firing = service.AdvanceTurn(owner.MatchId, owner.ParticipantToken);
+        var firing = TestFlow.FinishMovement(service, owner.MatchId, owner.ParticipantToken);
         Assert.Equal("Firing", firing.Phase);
 
         // Whoever won the die-off finishes one ship's fire, which spends that ship's turn.

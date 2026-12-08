@@ -163,16 +163,20 @@ public static class MatchEndpoints
             Guid matchId,
             Guid participantId,
             ClaimSeatRequest request,
+            HttpRequest http,
             IMatchService matches,
             IHubContext<MatchHub> hub) =>
         {
-            var session = matches.ClaimSeat(matchId, participantId, request);
+            var callerToken = http.Headers.TryGetValue("X-Participant-Token", out var participantToken)
+                ? participantToken.ToString()
+                : null;
+            var session = matches.ClaimSeat(matchId, participantId, request with { CallerToken = callerToken });
             await NotifySnapshotChanged(hub, matches.GetSnapshot(matchId), "SeatClaimed");
             return Results.Ok(session);
         })
             .WithName("ClaimMatchSeat")
             .WithTags("Matches")
-            .WithSummary("Claims a seat in a restored match and issues a participant token.")
+            .WithSummary("Claims an unclaimed or offline seat using the room code and issues a participant token.")
             // Authenticated by room code like the lookups above, so it shares their budget: it was the one
             // code-guarded route a guesser could hammer freely.
             .RequireRateLimiting(RateLimitPolicies.RoomCodeLookup)
@@ -276,6 +280,96 @@ public static class MatchEndpoints
             .WithTags("Matches")
             .WithSummary("Ends the battle where it stands. Host only, once play has begun.")
             .WithDescription("The table's own call - a withdrawal, a turn limit, time up. A side with no ship left ends the battle by itself; this app invents no other victory condition.")
+            .Produces<MatchSnapshotDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapPost("/api/ships/{shipId:guid}/remove", async (
+            Guid shipId,
+            RemoveShipRequest request,
+            IMatchService matches,
+            IHubContext<MatchHub> hub) =>
+        {
+            var snapshot = matches.RemoveShip(shipId, request);
+            await NotifySnapshotChanged(hub, snapshot, "ShipRemoved");
+            return Results.Ok(snapshot);
+        })
+            .WithName("RemoveShip")
+            .WithTags("Ships")
+            .WithSummary("Removes a ship during fleet setup.")
+            .Produces<MatchSnapshotDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapPost("/api/fleets/{fleetId:guid}/remove", async (
+            Guid fleetId,
+            RemoveFleetRequest request,
+            IMatchService matches,
+            IHubContext<MatchHub> hub) =>
+        {
+            var snapshot = matches.RemoveFleet(fleetId, request);
+            await NotifySnapshotChanged(hub, snapshot, "FleetRemoved");
+            return Results.Ok(snapshot);
+        })
+            .WithName("RemoveFleet")
+            .WithTags("Fleets")
+            .WithSummary("Removes a fleet during fleet setup.")
+            .Produces<MatchSnapshotDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapPost("/api/fleets/{fleetId:guid}", async (
+            Guid fleetId,
+            UpdateFleetRequest request,
+            IMatchService matches,
+            IHubContext<MatchHub> hub) =>
+        {
+            var snapshot = matches.UpdateFleet(fleetId, request);
+            await NotifySnapshotChanged(hub, snapshot, "FleetUpdated");
+            return Results.Ok(snapshot);
+        })
+            .WithName("UpdateFleet")
+            .WithTags("Fleets")
+            .WithSummary("Updates a fleet's editable setup details.")
+            .Produces<MatchSnapshotDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapPost("/api/matches/{matchId:guid}/start", async (
+            Guid matchId,
+            StartMatchRequest request,
+            IMatchService matches,
+            IHubContext<MatchHub> hub) =>
+        {
+            var snapshot = matches.StartMatch(matchId, request);
+            await NotifySnapshotChanged(hub, snapshot, "MatchStarted");
+            return Results.Ok(snapshot);
+        })
+            .WithName("StartMatch")
+            .WithTags("Matches")
+            .WithSummary("Starts the battle after setup is ready.")
+            .Produces<MatchSnapshotDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapPost("/api/matches/{matchId:guid}/reopen-setup", async (
+            Guid matchId,
+            ReopenSetupRequest request,
+            IMatchService matches,
+            IHubContext<MatchHub> hub) =>
+        {
+            var snapshot = matches.ReopenSetup(matchId, request);
+            await NotifySnapshotChanged(hub, snapshot, "SetupReopened");
+            return Results.Ok(snapshot);
+        })
+            .WithName("ReopenSetup")
+            .WithTags("Matches")
+            .WithSummary("Reopens setup before play has started.")
             .Produces<MatchSnapshotDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
