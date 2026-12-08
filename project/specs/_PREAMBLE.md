@@ -1,9 +1,10 @@
 # Standing rules for every Luna spec run
 
 You are implementing exactly one spec (below the divider) in the ForceSignal repository at
-`/home/caleb/Projects/ForceSignal-luna` (a git worktree; branch `luna/2026-12-08-redesign-p2`, built on
-`origin/master` at `3b04767`, which already holds Phases 0 and 1 of the redesign). The queue is **Phase 2,
-the app shell** (work packages 2.1 to 2.6). It is web-only: no server, contract or .NET change. You run
+`/home/caleb/Projects/ForceSignal-p3` (a git worktree; branch `luna/2026-12-08-redesign-p3`, built on
+`origin/master` at `bcdb5d8`, which already holds Phases 0, 1 and 2 of the redesign). The queue is **Phase 3,
+the Full Thrust setup board** (work packages 3.1 to 3.6, plus two Phase 2 leftovers). It is web-only: no
+server, contract or .NET change. You run
 unattended: nobody can answer questions. When something is ambiguous, choose the smaller, safer reading,
 write the choice down in your report file, and continue. Do not stop to ask.
 
@@ -13,7 +14,7 @@ write the choice down in your report file, and continue. Do not stop to ask.
 2. `project/specs/README.md` (queue overview, decisions, file ownership, **binding names**, the shell design). Names there beat anything you would invent.
 3. The files listed under "Read" in your spec. Read existing code before editing it. Line numbers in
    a spec are starting points; search for the real location and record it in your report.
-4. `project/specs/reference/PROPOSAL.md` only if your spec points at a section of it. It is the UX
+4. `project/specs/reference/PROPOSAL.md` only if your spec points at a section of it (section 8, Phase 3). It is the UX
    review the queue implements; where it and the README disagree, the README wins.
 
 ## Hard limits
@@ -26,15 +27,20 @@ write the choice down in your report file, and continue. Do not stop to ask.
 - Do not edit `docs/roadmap.md`, `README.md`, `ATTRIBUTION.md` or any other document unless your spec
   lists it. `docs/roadmap.md` is folded together at the end by spec 99 from the reports.
 - `/home/caleb/Projects/ForceSignal` (the main checkout, with someone else's uncommitted work),
-  `/home/caleb/Projects/ForceSignal-lock` and every other directory under `/home/caleb/Projects`
-  are off limits: never read secrets there, never write there.
+  `/home/caleb/Projects/ForceSignal-p4`, `ForceSignal-p5` (other agents are building Phases 4 and 5 there)
+  and every other directory under `/home/caleb/Projects` are off limits: never read secrets there, never write there.
 - Never read `.env` files, token files, databases or credentials. No real hostnames, tokens or
   personal paths in code, tests, fixtures or docs.
 - No network access, no package installation, no new dependencies (do not touch `package.json`,
   `package-lock.json`, `Directory.Packages.props`, `Directory.Build.props` or any `.csproj`), no git
   commands that write (no add, commit, checkout, stash, reset, restore, mv, rm).
-- `src/ForceSignal.Web/node_modules` is a directory of symlinks into the main checkout's install,
-  kept read-only on purpose. Never run `npm install`, `npm ci` or `npm update`.
+- `src/ForceSignal.Web/node_modules` is a copy of an install. Never run `npm install`, `npm ci` or
+  `npm update`, and never edit anything under it.
+- **Territory.** Phases 4 (play screens) and 5 (ground games) are being built in other worktrees at the same
+  time. Never touch `src/components/play/`, `DebriefScreen`, `BattleOverPanel`, `src/components/ground/`,
+  `StarGruntView`, `DirtsideView`, `lib/groundShare.ts` or the ground libs, even if your spec's reading
+  list mentions them. Your territory is `src/components/setup/`, `lib/setupStatus.ts`, the setup part of
+  `main.tsx` and the files your spec lists.
 - **No .NET.** This queue changes no C# file. Run tests only through `python3 project/specs/run-tests.py <path>`
   (below); never `dotnet` yourself.
 - **Content policy:** the engine owns procedures; the player owns every number those procedures
@@ -43,10 +49,9 @@ write the choice down in your report file, and continue. Do not stop to ask.
   in the .NET tests; `inventedRules` in `e2e-ground/fullThrustSeed.ts`) and say so in a comment where
   a value could be mistaken for a rule. A ship with hull 0 or thrust 0 is a warning on screen, never a
   default and never a refusal (decision D9).
-- Do not start work that belongs to another spec, even if it looks easy. Do not start Phase 3, 4 or 5
-  (the setup board, the play screens, the ground setup board, ship editor sheets, debrief, rematch, the
-  per-phone ground side). Phase 2 mounts the **existing** screen bodies inside the new shell; it does not
-  redesign them.
+- Do not start work that belongs to another spec, even if it looks easy. Do not start Phase 4 or 5 (the play
+  screens, orders, fire and ships screens, debrief, rematch, the ground setup board, the per-phone ground
+  side). Phase 3 replaces the Full Thrust **setup** body only; every other phase keeps its existing body.
 - Do not weaken, skip (`[Fact(Skip=...)]`, `it.skip`, `it.todo`), loosen or delete an existing test to
   make the suite pass. If an existing test fails because of your change, fix your change; the only
   exception is a test your spec names as one it must rewrite, and then you keep its intent and say so.
@@ -58,8 +63,8 @@ write the choice down in your report file, and continue. Do not stop to ask.
 
 **Web:** TypeScript strict, React 19 function components, matching the neighbouring file. Imports of
 local files carry their extension (`'../lib/format.ts'`). Comments say why, not what, in the plain style
-of the surrounding comments. No new dependencies. `style.css` is not edited by this queue; a new component
-brings its own stylesheet next to it (`components/Foo.css`, imported by `Foo.tsx` as `import './Foo.css';`),
+of the surrounding comments. No new dependencies. `style.css` is edited only by the spec that lists it; a new
+component brings its own stylesheet next to it (`components/Foo.css`, imported by `Foo.tsx` as `import './Foo.css';`),
 using the colour variables `style.css` already defines (`--panel`, `--panel-2`, `--line`, `--line-hot`,
 `--amber`, `--green`, `--red`, `--muted`, `--bg`). No `any`, no `// eslint-disable`, no `@ts-ignore`. `tsc` runs
 with unused locals and unused imports as errors and eslint repeats it. Files use LF line endings.
@@ -116,7 +121,7 @@ Use these defaults and list each use under "Decisions" in your report:
   mocking `dirtsideApi.ts` and `groundLive.ts`.
 - Pure libs are tested in the default node environment with plain `describe`/`it`.
 
-**Shell tests (this queue)**
+**Shell tests (from Phase 2, still true)**
 - jsdom keeps `window.location.hash` and `window.history`: a test sets `window.location.hash = '#/play/menu'` or
   calls `window.history.back()` and then waits for the `hashchange` event with `await waitFor(...)`. Reset the
   hash in `afterEach` (`window.history.replaceState(null, '', '/')`) so tests do not leak routes into each other.
