@@ -1,0 +1,48 @@
+.next-step.action-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 0;
+  margin: 0;
+  z-index: 30;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  gap: 4px;
+}
+
+.next-step.action-bar .next-step-guide {
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.next-step.action-bar .next-step-guide strong,
+.next-step.action-bar .next-step-waiting {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex: 1 1 14rem;
+}
+
+.next-step.action-bar .next-step-guide strong { font-size: 0.92rem; }
+.next-step.action-bar .next-step-action { min-height: 44px; flex: 1 1 auto; margin-left: 0; }
+.next-step.action-bar .command-blocker { color: var(--muted); font-size: 0.78rem; }
+
+.next-step.action-bar .next-step-notice {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  background: var(--panel-2);
+}
+
+.next-step.action-bar .next-step-notice.success { border-left-color: var(--green); }
+.next-step.action-bar .next-step-notice.error { border-left-color: var(--red); }
+.next-step.action-bar .next-step-notice:empty { display: none; }
+.shell:has(.action-bar) { padding-bottom: calc(var(--sticky-clearance, 96px) + 16px); }
+
+@media print {
+  .next-step.action-bar { display: none !important; }
+}

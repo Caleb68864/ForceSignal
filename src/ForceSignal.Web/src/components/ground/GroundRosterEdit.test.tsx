@@ -20,8 +20,8 @@ const star = (turnNumber = 0, units = [starUnit]): StarGruntSnapshot => ({ gameI
 const dirtUnit = { id: 'alpha', name: 'Alpha', side: 'blue', kind: 'Armour', isCybertank: false, confidence: 'Confident', isUnderFire: false, isDisorganised: false, hasActivated: false, canActivate: true, qualityDie: 'D8', leadershipValue: 3, elements: [{ id: 'e1', name: 'Tank 1', isDestroyed: false, isDamaged: false, isSystemsDown: false, movedOverHalf: false, areaDefenceSensorsLive: false, movement: 42, hasChosen: false, hasMoved: false, hasTakenCombatAction: false, hasStoodDown: false, weapons: ['Autocannon'], hasBackupSystems: true, assaultChits: 2, killThreshold: 7 }] };
 const dirt = (turnNumber = 0, units = [dirtUnit]): DirtsideSnapshot => ({ gameId: 'game-1', name: 'Test', turnNumber, phase: 'NotStarted', sides: ['blue'], elementsStillToChoose: [], canEndActivation: false, units, log: [], version: 1 });
 
-async function openStar(s = star()) { localStorage.setItem(starGruntGameKey, JSON.stringify(handle)); mocks.starRead.mockResolvedValue(s); render(<StarGruntView />); await screen.findByText('Reopened Test.', { selector: '.next-step-notice' }); }
-async function openDirt(s = dirt()) { localStorage.setItem(dirtsideGameKey, JSON.stringify(handle)); mocks.dirtRead.mockResolvedValue(s); render(<DirtsideView />); await screen.findByText('Reopened Test.', { selector: '.next-step-notice' }); }
+async function openStar(s = star()) { localStorage.setItem(starGruntGameKey, JSON.stringify(handle)); mocks.starRead.mockResolvedValue(s); render(<StarGruntView />); await screen.findByText('Reopened Test.', { selector: '.next-step-notice span' }); }
+async function openDirt(s = dirt()) { localStorage.setItem(dirtsideGameKey, JSON.stringify(handle)); mocks.dirtRead.mockResolvedValue(s); render(<DirtsideView />); await screen.findByText('Reopened Test.', { selector: '.next-step-notice span' }); }
 
 describe('ground roster editing', () => {
   beforeEach(() => { localStorage.clear(); vi.spyOn(window, 'confirm').mockReturnValue(true); for (const mock of Object.values(mocks)) mock.mockReset(); });

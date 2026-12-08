@@ -106,7 +106,7 @@ beforeAll(async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
-  await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
+  fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60_000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
   unmountApps();
   vi.resetModules();
   document.body.innerHTML = '';
@@ -115,6 +115,7 @@ beforeAll(async () => {
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
   readFeatures.mockImplementation(() => Promise.resolve(engines));
   hub.notify = undefined;

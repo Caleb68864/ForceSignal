@@ -85,7 +85,8 @@ vi.mock('react-dom/client', async (importActual) => {
 // button is called is still what is checked, and the one role that is the point of a test - the
 // alert beside the room-code field - is still asked for by role. A role query that finds nothing is
 // the worst case, since it names every element before giving up: about 300 ms each on this board.
-function findButton(name: string) {
+async function findButton(name: string) {
+  if (name === 'Create Match' && !screen.queryByText(name, { selector: 'button' })) fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }));
   return screen.findByText(name, { selector: 'button' });
 }
 
@@ -106,7 +107,7 @@ beforeAll(async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
-  await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
+  fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60_000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
   unmountApps();
   vi.resetModules();
   document.body.innerHTML = '';
@@ -115,6 +116,7 @@ beforeAll(async () => {
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
   readFeatures.mockImplementation(() => Promise.resolve(engines));
   hub.notify = undefined;

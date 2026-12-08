@@ -1,0 +1,64 @@
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  padding-top: calc(8px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.app-header > button {
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
+.app-header-title {
+  flex: 1 1 80px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.app-header-title h1 {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+.app-header-system {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-header .link-state {
+  flex: 0 0 auto;
+  padding: 5px 7px;
+  font-size: 0.6rem;
+}
+
+.app-header .link-state.live { color: var(--green); }
+.app-header .link-state.reconnecting { color: var(--amber); }
+.app-header .link-state.offline { color: var(--red); }
+
+.app-header-extra {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+@media (max-width: 380px) {
+  .app-header-system,
+  .app-header .help-open { display: none; }
+}
+
+@media print {
+  .app-header { display: none !important; }
+}

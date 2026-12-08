@@ -48,7 +48,7 @@ describe('DirtsideView reopening', () => {
 
     render(<DirtsideView />);
 
-    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' })).toBeTruthy();
+    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' })).toBeTruthy();
     expect(readGame).toHaveBeenCalledWith(handle);
     expect(screen.getByRole('heading', { name: 'Ridge Line' })).toBeTruthy();
   });
@@ -94,7 +94,7 @@ describe('DirtsideView reopening', () => {
     readGame.mockResolvedValue(snapshot);
     screen.getByRole('button', { name: 'Try Again' }).click();
 
-    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' })).toBeTruthy();
+    expect(await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' })).toBeTruthy();
     expect(readGame).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('heading', { name: 'Ridge Line' })).toBeTruthy();
   });
@@ -452,7 +452,7 @@ describe('DirtsideView battle log', () => {
     readGame.mockResolvedValue({ ...snapshot, log, logStart: 0 });
 
     const { container } = render(<DirtsideView />);
-    await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' });
+    await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' });
 
     const lines = container.querySelectorAll('[aria-label="Battle log"] li');
     expect(lines.length).toBe(300);

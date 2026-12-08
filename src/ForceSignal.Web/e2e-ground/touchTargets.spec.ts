@@ -29,15 +29,25 @@ for (const [width, height, device] of [[390, 844, 'phone'], [820, 1180, 'tablet'
 
     test('the start screen and both ground setup screens are touchable and fit', async ({ page }) => {
       await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Start a new game' })).toBeVisible();
+      expect(await horizontalOverflow(page)).toBe(0);
+      expect(await smallTargets(page)).toEqual([]);
+
+      await page.getByRole('button', { name: 'Start a new game' }).click();
       await expect(page.getByRole('button', { name: 'Create Match' })).toBeVisible();
       expect(await horizontalOverflow(page)).toBe(0);
       expect(await smallTargets(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Home' }).click();
+      await page.getByRole('button', { name: 'Join with a room code' }).click();
+      expect(await horizontalOverflow(page)).toBe(0);
+      expect(await smallTargets(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Home' }).click();
 
       await openEngine(page, 'Dirtside II');
       expect(await horizontalOverflow(page)).toBe(0);
       expect(await smallTargets(page)).toEqual([]);
 
-      await page.getByRole('button', { name: 'Back to Full Thrust' }).click();
+      await page.getByRole('button', { name: 'Home' }).click();
       await openEngine(page, 'StarGrunt II');
       expect(await horizontalOverflow(page)).toBe(0);
       expect(await smallTargets(page)).toEqual([]);
@@ -62,6 +72,8 @@ for (const [width, height, device] of [[390, 844, 'phone'], [820, 1180, 'tablet'
 
     test('a link inside a sentence sits on the sentence\'s line rather than over the next', async ({ page }) => {
       await page.goto('/');
+      // The credit sits inside the notice's Details disclosure (owner decision D6).
+      await page.locator('.legal-details summary').click();
       const credit = page.locator('.icon-credit');
       const lineHeight = await credit.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight) || 16);
       for (const link of await credit.locator('a').all()) {

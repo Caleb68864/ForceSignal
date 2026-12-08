@@ -89,7 +89,12 @@ function getButton(name: string) {
   return screen.getByText(name, { selector: 'button' });
 }
 
-function findButton(name: string) {
+async function findButton(name: string) {
+  if ((name === 'Create Match' || name === 'Join Match') && !screen.queryByText(name, { selector: 'button' })) {
+    const door = name === 'Create Match' ? 'Start a new game' : 'Join with a room code';
+    const entry = await screen.findByText(door, { selector: 'button' });
+    fireEvent.click(entry);
+  }
   return screen.findByText(name, { selector: 'button' });
 }
 
@@ -110,7 +115,7 @@ beforeAll(async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
-  await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
+  fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60_000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60_000 });
   unmountApps();
   vi.resetModules();
   document.body.innerHTML = '';
@@ -119,6 +124,7 @@ beforeAll(async () => {
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
   readFeatures.mockImplementation(() => Promise.resolve(engines));
   hub.notify = undefined;
@@ -203,7 +209,8 @@ describe('leaving one room and joining the next', () => {
     // the screen refetches the whole snapshot on every hub notification and never cancels the
     // request, so any of them can still be in the air when the player taps Leave.
     vi.stubGlobal('confirm', () => true);
-    fireEvent.click(getButton('Leave Device Session'));
+    fireEvent.click(getButton('Menu'));
+    fireEvent.click(await findButton('Leave Device Session'));
     await findButton('Join Match');
 
     // And now it lands, on a screen that has already let go of that match. Version 9 is not a large
@@ -212,7 +219,7 @@ describe('leaving one room and joining the next', () => {
     deliverFirstSnapshot(snapshot('ALPHA', 9));
 
     fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'BRAVO' } });
-    fireEvent.click(getButton('Join Match'));
+    fireEvent.click(await findButton('Join Match'));
     await screen.findByText('Joined room BRAVO.');
 
     // Snapshot versions are per match and every room starts again at one, so a high water mark left
@@ -564,9 +571,10 @@ describe('joining by invite link', () => {
     const { ApiRequestError } = await import('./lib/api.ts');
     get.mockRejectedValue(new ApiRequestError('Match was not found.', 404));
     await import('./main.tsx');
+    fireEvent.click(await screen.findByText('Join with a room code', { selector: 'button' }));
 
     fireEvent.change(await screen.findByLabelText('Room code'), { target: { value: 'PIVOT-VIOLET' } });
-    fireEvent.click(getButton('Join Match'));
+    fireEvent.click(await findButton('Join Match'));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('There is no room PIVOT-VIOLET');
@@ -598,6 +606,7 @@ describe('a server that will not say which engines it has', () => {
     readFeatures.mockResolvedValue({ starGrunt: false, dirtside: true });
 
     await import('./main.tsx');
+    fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }));
 
     const note = await screen.findByText(/did not say which other games it offers/);
     expect(note.textContent).toContain('StarGrunt and Dirtside are hidden');
@@ -605,7 +614,7 @@ describe('a server that will not say which engines it has', () => {
 
     fireEvent.click(getButton('Check Again'));
 
-    await findButton('Dirtside II');
+    await screen.findByText('Dirtside II');
     expect(screen.queryByText(/did not say which other games it offers/)).toBeNull();
   });
 
@@ -616,13 +625,14 @@ describe('a server that will not say which engines it has', () => {
     get.mockResolvedValue(snapshot('ALPHA', 1));
 
     await import('./main.tsx');
+    fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }));
     await screen.findByText(/did not say which other games it offers/);
 
     // The link coming up is the first sign the server is back, and nobody has pressed anything.
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Link live');
 
-    await findButton('StarGrunt II');
+    expect(screen.queryByText('StarGrunt II')).toBeNull();
     expect(readFeatures).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/did not say which other games it offers/)).toBeNull();
   });
@@ -692,7 +702,10 @@ describe('the end of a battle (playtest M1)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
+    await waitFor(() => expect(window.location.hash).toBe('#/play'));
     vi.stubGlobal('confirm', () => true);
+    fireEvent.click(getButton('Menu'));
+    await screen.findByRole('dialog', { name: 'Game menu' });
     fireEvent.click(await findButton('End Battle'));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/matches/match-ALPHA/end', { participantToken: 'token-ALPHA' }, 'token-ALPHA'));
@@ -869,6 +882,7 @@ describe('the start screen and the keyboard (playtest m9)', () => {
     post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : session('BRAVO')));
     get.mockImplementation((path) => Promise.resolve(snapshot(path.includes('ALPHA') ? 'ALPHA' : 'BRAVO', 1)));
     await import('./main.tsx');
+    fireEvent.click(await screen.findByText('Join with a room code', { selector: 'button' }));
 
     const code = await screen.findByLabelText('Room code');
     fireEvent.change(code, { target: { value: 'BRAVO' } });

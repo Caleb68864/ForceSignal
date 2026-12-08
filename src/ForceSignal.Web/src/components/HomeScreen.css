@@ -1,0 +1,28 @@
+.home {
+  width: min(100%, 560px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.home h2 { margin: 0 0 0.5rem; }
+.home-empty { color: var(--muted); }
+.home-recents { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.home-recents li {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.home-game-copy { min-width: 0; flex: 1; display: grid; gap: 0.2rem; }
+.home-game-copy small { color: var(--muted); }
+.home-open, .home-primary { min-height: 44px; }
+.home-primary { width: 100%; }
+.home-more { display: grid; gap: 0.5rem; }
+.home-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.home-more > button { width: 100%; }

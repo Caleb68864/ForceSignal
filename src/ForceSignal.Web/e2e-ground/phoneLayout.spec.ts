@@ -68,7 +68,8 @@ test('the Join field is within the first viewport at 390x844 for both ground eng
     const box = await code.boundingBox();
     if (!box) throw new Error(`${engine} Game code field has no bounding box`);
     expect(box.y + box.height).toBeLessThanOrEqual(844);
-    await page.reload();
+    // Back to Home through the header, so the next engine is chosen from New game as a player would.
+    await page.getByRole('button', { name: 'Home' }).click();
   }
 });
 
@@ -96,6 +97,15 @@ test('Full Thrust folds the shipyard away once there is a fleet, so Ready is not
 
   await shipyard.locator('summary').click();
   await expect(page.getByText('Add ship', { exact: true }).first()).toBeVisible();
+});
+
+test('the action bar takes under 15% of an 844px phone and stays 120px or less (Phase 2)', async ({ page, request }) => {
+  await openSeededMatch(page, request);
+  const bar = page.getByLabel('What to do next');
+  await expect(bar).toBeVisible();
+  const box = await bar.boundingBox();
+  expect(box?.height ?? 999).toBeLessThanOrEqual(120);
+  expect(box?.height ?? 999).toBeLessThan(844 * 0.15);
 });
 
 test.describe('a phone held sideways (playtest m18)', () => {

@@ -138,6 +138,7 @@ describe('orders reveal on this device', () => {
   });
   it('test_10_public_display_and_a_finished_battle_post_nothing', async () => {
     const push = await open(baseSnapshot(1, { phase: 'OrderEntry' }));
+    fireEvent.click(screen.getByText('Menu', { selector: 'button' }));
     fireEvent.click(await screen.findByText('Public Display', { selector: 'button' }));
     await push(baseSnapshot(2));
     expect(post).not.toHaveBeenCalled();

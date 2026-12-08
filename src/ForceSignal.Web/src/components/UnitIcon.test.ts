@@ -109,7 +109,7 @@ describe('the unit icon sheet', () => {
  * failure that would actually break the licence.
  */
 describe('unitIconCreditIsTrue', () => {
-  const credit = sources['../main.tsx'] ?? '';
+  const credit = sources['./LegalNotice.tsx'] ?? '';
 
   it('is reading the notice panel it claims to be reading', () => {
     // Reached-the-subject. A glob key that stopped matching would hand every assertion below an

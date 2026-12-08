@@ -25,6 +25,7 @@ export const dirtsideGameKey = 'forcesignal.dirtside-game';
 // Ships, and a ground game was only reachable by clicking back into its engine.
 export const gameModeKey = 'forcesignal.game-mode';
 export const activeViewKey = 'forcesignal.active-view';
+export const recentGamesKey = 'forcesignal.recent-games';
 export const defaultShipForm: ShipForm = {
   fleetName: 'Patrol Group',
   faction: 'Custom',

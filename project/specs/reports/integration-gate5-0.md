@@ -1,31 +1,34 @@
-# Integration gate 5.0
-
 ## Result
 
-partial — the reproduced web failures cannot be repaired within the permitted file ownership while preserving spec 24. No source or test files were changed. The full-suite excerpt reports 52 web failures; the focused reproduction below confirms the duplicate-text cause in `GroundMultiDevice.test.tsx`.
+complete — all three failures from gate5 are repaired and the focused run passes.
 
 ## Files
 
+- `src/ForceSignal.Web/src/main.tsx`
+- `src/ForceSignal.Web/src/main.screens.test.tsx`
+- `src/ForceSignal.Web/src/main.shell.test.tsx`
+- `src/ForceSignal.Web/src/main.test.tsx`
 - `project/specs/reports/integration-gate5-0.md`
 
 ## Tests
 
-- Diagnostic command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/components/ground/GroundMultiDevice.test.tsx`
-- Baseline summary: not separately run before inspection; this diagnostic reproduced `Test Files 1 failed (1); Tests 6 failed | 2 passed (8)`. `tsc` and ESLint completed before Vitest.
-- Final summary: no source edits were made and no final rerun was applicable.
-- The supplied complete-suite .NET summary: all listed projects passed (1,840 tests total); no .NET failures were shown.
-- The six failures in the focused web run are existing assertions in `GroundMultiDevice.test.tsx` that use `findByText` against duplicated status copy. Two tests passed.
+- Baseline: gate5 complete suite — web `Test Files  3 failed | 88 passed (91); Tests  3 failed | 873 passed (876)`. Failures: `main.screens.test.tsx` `test_02_a_fleet_setup_match_is_the_setup_screen`, `main.shell.test.tsx` `test_10_the_table_and_rules_block_is_on_the_board_in_setup_and_in_the_menu_after`, and `main.test.tsx` `the end of a battle (playtest M1) > offers the host End Battle, and shows both screens the result with the record to keep`.
+- Final command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/main.screens.test.tsx src/ForceSignal.Web/src/main.shell.test.tsx src/ForceSignal.Web/src/main.test.tsx` — tsc and eslint passed; `Test Files  3 passed (3); Tests  48 passed (48)`.
+- `test_02_a_fleet_setup_match_is_the_setup_screen`: pass; assertion now waits for the route hash to synchronize after the screen changes.
+- `test_10_the_table_and_rules_block_is_on_the_board_in_setup_and_in_the_menu_after`: pass; the test waits for the play route before opening the menu, and the moved menu block now retains its `Table, rules and points` summary.
+- Existing End Battle test: pass; waits for the game route to synchronize before opening the lazy menu.
 
 ## Decisions
 
-- Spec 24 (`project/specs/24-ground-feedback-bar.md`) requires the game view to render the message in the sticky notice and retain the same text in the in-place paragraph with `aria-hidden="true"`. The DOM confirms both elements contain identical text. Testing Library's `findByText` still matches aria-hidden elements, so unscoped legacy queries throw “Found multiple elements”.
-- Spec 24's Allowed files include its two ground view sources and its own focused tests, but not `GroundMultiDevice.test.tsx`. Changing the source to remove or alter the paragraph's text would violate spec 24's explicit behavior. The smallest compliant repair is for the owner of `GroundMultiDevice.test.tsx` to scope message queries to `.next-step-notice` (or otherwise assert the intended copy without weakening the checks).
-- The supplied integration excerpt ends at `GroundMultiDevice.test.tsx:154`; the current focused reproduction confirms failures at earlier exact-text queries too, including `Joined Ridge Line.`. Thus the excerpt's failing query is one instance of the shared duplicate-text cause.
+- The setup screen is rendered before the route hook's hash synchronization completes. Kept the existing route assertion and made it wait for its eventual hash instead of asserting in the same render turn.
+- The menu's shared table/rules/points content had no copy of the board's summary label. Added the same summary around that content in the menu so it remains identifiable there.
+- `main.shell.test.tsx` used the board label as a menu label, though the reused table content only contains the inner `Table` label. The summary addition preserves the spec's intended menu discoverability.
+- Source locations differ from old spec anchors because the Phase 2 shell integration has landed: menu rendering is in the main render near line 1338; the relevant assertions are in the shell and screen tests named above.
 
 ## Needs from others
 
-- The owner of `GroundMultiDevice.test.tsx` must update its message queries to target `.next-step-notice` while preserving each assertion's intent. The other failing test files from the supplied aggregate need the same scoped-query adjustment if they use exact text for these messages.
+none
 
 ## Not verified
 
-- No real browser, screen reader, or device behavior was tested. The focused web test uses jsdom and mocked API calls. The supplied .NET evidence is in-process or in-memory as described by the runner.
+Component tests ran in jsdom with mocked API calls and SignalR. No real browser, screen reader, device, or two-phone behavior was verified. The focused runner did not run the complete .NET or Playwright suites.

@@ -1,45 +1,40 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import * as signalR from '@microsoft/signalr';
 import './style.css';
 import { CourseCompass, DamageControl, DamageControlPanel, DamageMeter, FiringConsole, PreTurnChecklist, ShipEditor, ShipProfileFields } from './components/ShipCard.tsx';
 import { PlayMap } from './components/map/PlayMap.tsx';
 import { carrierImportRank, fleetPoints, nextShipName, shipsPoints } from './lib/fleetMath.ts';
 import { fleetCopyTargets, isOrderLocked } from './lib/orders.ts';
 import { captureDamageState, firingDraftFor, focusedFirstShips } from './lib/rules.ts';
-import { normalizeMatchSnapshot } from './lib/normalize.ts';
 import { matchLogToCsv, matchLogToMarkdown } from './lib/reporting.ts';
 import { fleetExportToCsv, normalizeSavedFleets, parseFleetExport, toFleetExport } from './lib/fleetIo.ts';
 import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, maxLegalTurn, previewCourse, resetOrderDraft, toOrder, totalTurnSteps, turnManeuversForDraft, turnPatchFromManeuvers, usableThrust } from './lib/movement.ts';
-import { activeViewKey, defaultShipForm, displayNameKey, draftsKey, fleetLibraryKey, gameModeKey, officialRulesUrl, sessionKey, snapshotBackupKey } from './constants.ts';
-import { describeActivity, downloadText, formatPhase, formatRulesProfile, slugify, stringFrom, wholeNumberFrom } from './lib/format.ts';
+import { activeViewKey, defaultShipForm, draftsKey, fleetLibraryKey, gameModeKey, snapshotBackupKey, starGruntGameKey, dirtsideGameKey } from './constants.ts';
+import { downloadText, formatPhase, formatRulesProfile, slugify, wholeNumberFrom } from './lib/format.ts';
 import {
   ApiRequestError,
-  apiBaseUrl,
   get,
   post,
   readJson,
   readStored,
-  showError,
   writeStorage,
 } from './lib/api.ts';
 import { exportLastDeviceBackup } from './lib/backup.ts';
-import { normalizeBattleView, normalizeGameMode, normalizeJoinCode, normalizeSession } from './lib/normalize.ts';
+import { normalizeBattleView, normalizeGameMode, normalizeJoinCode } from './lib/normalize.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { RoomCode } from './components/RoomCode.tsx';
+import { AppHeader } from './components/AppHeader.tsx';
+import { LegalNotice } from './components/LegalNotice.tsx';
+import { titleFor, systemFor, systemLabel, type GroundStatus, type GroundSystem } from './lib/screen.ts';
 import { StarGruntView } from './components/ground/StarGruntView.tsx';
 import { DirtsideView } from './components/ground/DirtsideView.tsx';
-import { readFeatures } from './lib/starGruntApi.ts';
 import type {
   BattleView,
   DamageState,
   DraftOrder,
   RulesProfile,
-  FeatureFlags,
   FiringDraft,
   FiringSolution as FiringSolutionType,
   FleetExport,
-  GameMode,
   MatchIdentity,
   MatchRestored,
   MatchSeat,
@@ -60,8 +55,9 @@ import { helpStepFor } from './lib/helpStep.ts';
 import { changedSinceLock, editLockedDraft, markLocked, needsLock, orderToReveal } from './lib/orderLock.ts';
 // Loaded when a player opens How to Play: the guide's text and pictures are not needed for anything else.
 const HelpGuide = lazy(() => import('./components/HelpGuide.tsx').then((module) => ({ default: module.HelpGuide })));
-import { NextStepBanner, type BannerAction, type Notice, type NoticeTone } from './components/NextStepBanner.tsx';
-import { matchCommands, nextStep, type CommandState, type MatchCommands } from './lib/nextStep.ts';
+import { ActionBar, type ActionBarAction } from './components/ActionBar.tsx';
+import { barModel } from './lib/barModel.ts';
+import { matchCommands, nextStep, type MatchCommands } from './lib/nextStep.ts';
 import { BattleOverPanel } from './components/BattleOverPanel.tsx';
 // Loaded when first shown rather than with the page: the log is its own tab and the fleet orders
 // table is an order-entry aid, and both together are what took the entry chunk over its budget.
@@ -71,19 +67,18 @@ import { possessive } from './lib/possessive.ts';
 import { gapsIn } from './lib/rulesProfile.ts';
 import { removeFleet, removeShip, reopenSetup, setReady, startMatch, updateFleet } from './lib/matchApi.ts';
 import { shipProfilesLocked } from './lib/playStarted.ts';
+import { useMatchSession } from './lib/useMatchSession.ts';
+import { screenFor } from './lib/screen.ts';
+import { useHashRoute } from './lib/useHashRoute.ts';
+import { readRecentGames, recordRecentGame, forgetRecentGame, type RecentGame } from './lib/recentGames.ts';
+
+const HomeScreen = lazy(() => import('./components/HomeScreen.tsx').then((module) => ({ default: module.HomeScreen })));
+const NewGameScreen = lazy(() => import('./components/NewGameScreen.tsx').then((module) => ({ default: module.NewGameScreen })));
+const JoinScreen = lazy(() => import('./components/JoinScreen.tsx').then((module) => ({ default: module.JoinScreen })));
+const GameMenu = lazy(() => import('./components/GameMenu.tsx').then((module) => ({ default: module.GameMenu })));
 
 function App() {
-  const [displayName, setDisplayName] = useState(() => stringFrom(readJson(displayNameKey), 'Admiral'));
-  // An invite link (RoomCode's ?join=) arrives with the room code already in it.
-  const [joinCode, setJoinCode] = useState(() => {
-    try {
-      return (new URLSearchParams(window.location.search).get('join') ?? '').toUpperCase();
-    } catch {
-      return '';
-    }
-  });
-  const [session, setSession] = useState<Session | null>(() => readStored(sessionKey, normalizeSession));
-  const [snapshot, setSnapshotState] = useState<MatchSnapshot | null>(null);
+  const { displayName, setDisplayName, joinCode, setJoinCode, session, setSession, snapshot, applySnapshot, notice, message, setMessage, dismissNotice, activity, busy, run, connectionState, features, featuresUnread, loadFeatures, clearSession, clearLocalMatchState } = useMatchSession({ onFeatures: (flags) => setGroundSystem((current) => (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside) ? null : current), onLocalStateCleared: () => { localStorage.removeItem(draftsKey); setDrafts({}); setFiringDrafts({}); setEditingShipId(null); setActiveFleetId(null); } });
   const [drafts, setDrafts] = useState<Record<string, DraftOrder>>(() => readStored(draftsKey, readDrafts) ?? {});
   const autoRevealedFor = useRef<string | null>(null);
   const [firingDrafts, setFiringDrafts] = useState<Record<string, FiringDraft>>({});
@@ -95,65 +90,26 @@ function App() {
   const [mapFocusShipId, setMapFocusShipId] = useState<string | null>(null);
   const [shipCardMode, setShipCardMode] = useState<'helm' | 'fire' | 'damage'>('helm');
   const [publicMode, setPublicMode] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  // Which game this device is running. StarGrunt is a separate game rather than a view of a match -
-  // no room code, no seats - so it is a mode, not a tab. Offered only when the server has it on.
-  // Read back from storage so a refresh mid-game lands on the same engine.
-  const [gameMode, setGameMode] = useState<GameMode>(() => readStored(gameModeKey, normalizeGameMode) ?? 'fullthrust');
-  const [features, setFeatures] = useState<FeatureFlags>({ starGrunt: false, dirtside: false });
-  // Whether the last read of the server's optional engines failed. A failure used to be folded into
-  // "StarGrunt and Dirtside are off" without a word, which reported a configuration the server does
-  // not have - a server that was merely down at page load hid both engines for the life of the tab.
-  // The ref is what the realtime link reads, since its callbacks close over the first render.
-  const [featuresUnread, setFeaturesUnread] = useState(false);
-  const featuresUnreadRef = useRef(false);
+  const [groundStatus, setGroundStatus] = useState<GroundStatus | null>(null);
+  const [groundSystem, setGroundSystem] = useState<GroundSystem | null>(() => {
+    const stored = readStored(gameModeKey, normalizeGameMode);
+    return stored === 'stargrunt' || stored === 'dirtside' ? stored : null;
+  });
+  const [recents, setRecents] = useState<RecentGame[]>(() => readRecentGames());
+  const lastGroundKey = useRef<string | null>(null);
+  const inviteOpened = useRef(false);
+  const matchingGroundStatus = groundStatus?.system === groundSystem ? groundStatus : null;
+  const shell = {
+    session,
+    snapshot: snapshot ? { phase: snapshot.phase, battleOver: Boolean(snapshot.battleOver), turnNumber: snapshot.turnNumber } : null,
+    groundSystem,
+    groundStatus: matchingGroundStatus,
+  };
+  const screen = screenFor(shell);
+  const openSystem = systemFor(shell);
+  const route = useHashRoute(screen);
   const [damageUndo, setDamageUndo] = useState<{ shipId: string; shipName: string; before: DamageState } | null>(null);
-  // What the app last told this player, and whether it was a refusal. Shown in the sticky
-  // next-step banner so it lands where the player is looking, not at the top of a long page.
-  // Empty until there is something to say: a standing "Ready." told nobody anything and took a row of
-  // the banner (playtest p3, m18).
-  const [notice, setNotice] = useState<Notice>({ text: '', tone: 'info', key: 0, at: 0 });
-  const message = notice.text;
-  const setMessage = useCallback((text: string, tone: NoticeTone = 'success') => {
-    setNotice((current) => ({ text, tone, key: current.key + 1, at: Date.now() }));
-  }, []);
-  const reportError = useCallback((error: unknown) => showError((text) => setMessage(text, 'error'))(error), [setMessage]);
-  const dismissNotice = useCallback(() => setNotice((current) => ({ ...current, text: '' })), []);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  // What the other player is doing, kept apart from what the app is telling *you*. Background
-  // traffic used to share one line with error messages and simply overwrote them.
-  const [activity, setActivity] = useState('');
-  // True while an action that changes the game is in flight. Buttons were freely double-tappable,
-  // and on a slow link a player who saw nothing happen would tap again - firing the same weapon
-  // twice, or skipping a phase with two taps of Advance Turn. The guards that would have caught it
-  // are computed from a snapshot that has not come back yet, so the UI did not even grey out.
-  //
-  // Every handler that changes the game goes through this, including the setup ones: a second tap
-  // of Create Fleet is a second fleet, of Duplicate a second ship, of Bring a second copy of the
-  // library fleet, and of Repair a second roll of the damage-control dice - which is the one that
-  // cannot be undone by deleting anything.
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-
-  /**
-   * Runs one game-changing action, refusing to start a second while the first is still going.
-   * The ref is what actually enforces it: two taps in the same frame both read the old state.
-   */
-  function run(work: () => Promise<unknown>) {
-    if (busyRef.current) {
-      return;
-    }
-
-    busyRef.current = true;
-    setBusy(true);
-    work()
-      .catch(reportError)
-      .finally(() => {
-        busyRef.current = false;
-        setBusy(false);
-      });
-  }
-  const [connectionState, setConnectionState] = useState<'live' | 'reconnecting' | 'offline'>('offline');
   const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
   const [fleetLibrary, setFleetLibrary] = useState<SavedFleet[]>(() => normalizeSavedFleets(readJson(fleetLibraryKey), defaultShipForm));
   // Set by Print Cards and consumed once the ship grid is the view on screen. Printing straight
@@ -181,90 +137,30 @@ function App() {
   const logHiddenCount = Math.max(0, (snapshot?.matchLog ?? []).length - recentLog.length);
 
 
-  const snapshotVersionRef = useRef(-1);
-  // The newest log line this device has shown, so a push can say what happened since.
-  const lastLogSequence = useRef(0);
-  useLayoutEffect(() => {
-    lastLogSequence.current = snapshot?.matchLog?.at(-1)?.sequence ?? 0;
-  }, [snapshot]);
-
-  /**
-   * The only way a snapshot reaches the board.
-   *
-   * Two players acting inside the same second produce overlapping work: every mutation returns the
-   * state it produced, and every realtime notification starts a fresh fetch. Nothing ordered them,
-   * so a reply that left the server first could land last and put the board back to a state that
-   * had already been superseded. Damage appeared to un-apply, and the checklist and firing guards
-   * were computed from it. It corrected itself on the next push - unless that was the turn's last
-   * event, in which case the table resolved the turn against a board that was quietly out of date.
-   *
-   * The server stamps every snapshot with a version that only ever increases, so an older one is
-   * simply dropped. This is also the one place normalization happens: before this, only the
-   * explicit refetch normalized, and the twenty-odd mutation replies went in raw.
-   */
-  function applySnapshot(next: MatchSnapshot | null) {
-    if (next === null) {
-      snapshotVersionRef.current = -1;
-      setSnapshotState(null);
-      return;
-    }
-
-    if (next.version <= snapshotVersionRef.current) {
-      return;
-    }
-
-    snapshotVersionRef.current = next.version;
-    setSnapshotState(normalizeMatchSnapshot(next));
-  }
-
-  /**
-   * Asks the server which optional engines it has on. A server with the engine off has no StarGrunt
-   * routes at all, so this is the only way to know whether to offer it.
-   *
-   * A failure still means no optional engines, which is the safe answer, but it is said as what it
-   * is - the server did not answer - and the read is tried again: by hand from the note, and on its
-   * own once the realtime link comes up, which is the first sign the server is back. Uses only
-   * setters and a ref, so a callback that closed over an old render can still call it.
-   */
-  function loadFeatures() {
-    readFeatures()
-      .then((flags) => {
-        featuresUnreadRef.current = false;
-        setFeaturesUnread(false);
-        setFeatures(flags);
-        // A stored ground mode whose engine this server has switched off would render a screen
-        // with no way back, because the toggle that leaves it is only offered with the flag.
-        setGameMode((current) =>
-          (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside)
-            ? 'fullthrust'
-            : current);
-      })
-      .catch((error: unknown) => {
-        console.warn('[ForceSignal] could not read the server\'s optional engines', error);
-        featuresUnreadRef.current = true;
-        setFeaturesUnread(true);
-        setFeatures({ starGrunt: false, dirtside: false });
-      });
-  }
-
-  /** Reads the engines again if the last read failed; a read that worked is not repeated. */
-  function rereadFeaturesIfUnread() {
-    if (featuresUnreadRef.current) {
-      loadFeatures();
-    }
-  }
-
   useEffect(() => {
-    // Once, at mount; later reads are the retries above.
-    loadFeatures();
-  }, []);
-
+    writeStorage(gameModeKey, groundSystem ?? 'fullthrust');
+  }, [groundSystem]);
   useEffect(() => {
-    writeStorage(displayNameKey, displayName);
-  }, [displayName]);
+    if (joinCode && !session && window.location.search.includes('join=') && !inviteOpened.current) {
+      inviteOpened.current = true;
+      route.openSheet('join');
+    }
+  }, [joinCode, route, session]);
   useEffect(() => {
-    writeStorage(gameModeKey, gameMode);
-  }, [gameMode]);
+    if (!session || !snapshot) return;
+    const seat = snapshot.participants.find((participant) => participant.id === session.participantId)?.displayName ?? displayName;
+    setRecents(recordRecentGame({ system: 'fullthrust', key: snapshot.joinCode ?? session.joinCode, name: snapshot.joinCode ?? session.joinCode, seat, phase: snapshot.phase, turnNumber: snapshot.turnNumber, handle: null }));
+  }, [displayName, session, snapshot, snapshot?.version, snapshot?.phase, snapshot?.turnNumber, session?.joinCode]);
+  useEffect(() => {
+    if (groundStatus) {
+      lastGroundKey.current = `${groundStatus.system}:${groundStatus.handle.gameId}`;
+      setRecents(recordRecentGame({ system: groundStatus.system, key: groundStatus.handle.gameId, name: groundStatus.name, seat: null, phase: groundStatus.phase, turnNumber: groundStatus.turnNumber, handle: groundStatus.handle }));
+    } else if (groundSystem && lastGroundKey.current) {
+      const [system, ...keyParts] = lastGroundKey.current.split(':');
+      if (system === groundSystem) setRecents(forgetRecentGame(system, keyParts.join(':')));
+      lastGroundKey.current = null;
+    }
+  }, [groundStatus, groundSystem]);
   useEffect(() => {
     writeStorage(activeViewKey, activeView);
   }, [activeView]);
@@ -297,20 +193,6 @@ function App() {
       setPointsLimitForm(String(pointsLimit));
     }
   }, [pointsLimit]);
-
-  // The local backup is a convenience, not a guarantee - an explicit snapshot export is the real
-  // recovery path - so it is written without the battle log. The log is the bulk of a long match's
-  // state and is what pushes this store over its quota; the export keeps the whole thing.
-  useEffect(() => {
-    if (!snapshot) {
-      return;
-    }
-
-    const stored = { savedAt: new Date().toISOString(), snapshot: { ...snapshot, matchLog: [] } };
-    if (!writeStorage(snapshotBackupKey, stored)) {
-      localStorage.removeItem(snapshotBackupKey);
-    }
-  }, [snapshot]);
 
   // An order is spent once movement resolves. Drop the local drafts then, so the next turn starts
   // from a clean plot instead of previewing - or silently re-locking - last turn's helm.
@@ -349,122 +231,6 @@ function App() {
     });
   }, [snapshot]);
 
-  useEffect(() => {
-    if (session) {
-      writeStorage(sessionKey, session);
-    }
-  }, [session]);
-
-  useEffect(() => {
-    if (!session) {
-      return;
-    }
-
-    loadSnapshot(session.matchId).catch(handleSessionError);
-
-    const connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${apiBaseUrl}/hubs/match`)
-      // The default policy tries four times over thirty seconds and then stops for good. A venue
-      // wifi drop lasting longer than that left the client permanently deaf to notifications while
-      // still feeling alive, because REST calls kept working - so the board quietly diverged from
-      // the table for the rest of the game. This one keeps trying, backing off to half a minute.
-      .withAutomaticReconnect({
-        nextRetryDelayInMilliseconds: (context) =>
-          Math.min(30_000, 1_000 * 2 ** Math.min(context.previousRetryCount, 5)),
-      })
-      .build();
-
-    connection.on('MatchSnapshotChanged', (matchId: string, _version: number, reason: string) => {
-      if (matchId === session.matchId) {
-        // Background traffic goes to the activity line, never to the message line. Writing it to
-        // the message line overwrote whatever error the player was reading, so a failed action
-        // vanished a fraction of a second later and left no evidence it had happened at all.
-        setActivity(describeActivity(reason));
-        // Then what actually happened, once the match has been read: "A weapon fired." said nothing
-        // about whose, at what, or what it did (playtest p4). The newest log line written since the
-        // last read says that, skipping the per-ship state rows a phase change writes.
-        const seenUpTo = lastLogSequence.current;
-        loadSnapshot(session.matchId)
-          .then((next) => {
-            const newest = [...(next.matchLog ?? [])].reverse()
-              .find((entry) => entry.sequence > seenUpTo && entry.category !== 'Snapshot' && entry.category !== 'Summary');
-            if (newest) {
-              setActivity(newest.message);
-            }
-          })
-          .catch((error: unknown) => handleSessionError(error, true));
-      }
-    });
-
-    const joinGroup = () => connection.invoke('JoinMatchGroup', session.matchId, session.participantToken);
-
-    // The console lines below are the client's half of a two-device game: each one carries the
-    // connection id the server logs against, so the two can be lined up after the fact.
-    connection.onreconnecting((error) => {
-      console.warn('[ForceSignal] realtime link reconnecting', connection.connectionId, error);
-      setConnectionState('reconnecting');
-    });
-    connection.onclose((error) => {
-      console.warn('[ForceSignal] realtime link closed', error);
-      setConnectionState('offline');
-    });
-
-    // Automatic reconnect creates a new connection id, so group membership has to be re-established
-    // or the client silently stops receiving snapshot notifications after any network blip.
-    connection.onreconnected((connectionId) => {
-      // "Link live" waits for the rejoin. Saying it as soon as the transport came back said the
-      // board was following the match while the server had not yet put this connection in the
-      // match's group - and if the rejoin failed, the chip said live for a link that would never
-      // deliver another push.
-      setConnectionState('reconnecting');
-      // Background, both of them: nobody asked for this reconnect, so a failure here reports beside
-      // the connection chip rather than over whatever the player is reading. The expired-session
-      // case still takes the message line, because that is the session ending rather than a report.
-      joinGroup()
-        .then(() => {
-          console.info('[ForceSignal] realtime link rejoined', connectionId);
-          setConnectionState('live');
-          rereadFeaturesIfUnread();
-        })
-        .catch((error: unknown) => {
-          console.warn('[ForceSignal] could not rejoin the live feed', connectionId, error);
-          setConnectionState('offline');
-          setActivity(`Could not rejoin the live feed: ${error instanceof Error ? error.message : String(error)}`);
-        });
-      // Resync independently of the rejoin: if the match is gone (for example the API restarted
-      // and dropped in-memory state) this is what surfaces the expired session.
-      loadSnapshot(session.matchId).catch((error: unknown) => handleSessionError(error, true));
-    });
-
-    const started = connection
-      .start()
-      // Live once the server has accepted this seat into the match's group, not once the socket
-      // opened: a refused join (a stale token, a match the server no longer has) is a link that
-      // will never deliver a push.
-      .then(() => joinGroup())
-      .then(() => {
-        console.info('[ForceSignal] realtime link live', connection.connectionId);
-        setConnectionState('live');
-        rereadFeaturesIfUnread();
-      })
-      .catch((error) => {
-        console.warn('[ForceSignal] realtime link failed to start', error);
-        setConnectionState('offline');
-        reportError(error);
-      });
-
-    return () => {
-      setConnectionState('offline');
-      // Stopping while start() is still in flight throws and can leave the connection
-      // running, so wait for the handshake to settle before tearing it down.
-      started.finally(() => connection.stop().catch(() => undefined));
-    };
-    // The connection lives exactly as long as this device's seat at this match, which the two keys
-    // identify; the callbacks it uses close over that same session. Listing them would tear the
-    // link down and rebuild it on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.matchId, session?.participantToken]);
-
   const me = snapshot?.participants.find((participant) => participant.id === session?.participantId);
   const isHost = me?.role === 'Owner';
   const commands: MatchCommands = snapshot && session
@@ -495,7 +261,7 @@ function App() {
     [snapshot?.ships, ownedFleets],
   );
   const autoRevealOrders = useEffectEvent(() => {
-    if (!session || !snapshot || gameMode !== 'fullthrust' || publicMode || snapshot.battleOver
+    if (!session || !snapshot || publicMode || snapshot.battleOver
       || !['OrdersLocked', 'Reveal'].includes(snapshot.phase)) {
       return;
     }
@@ -518,7 +284,7 @@ function App() {
   });
   useEffect(() => {
     autoRevealOrders();
-  }, [drafts, gameMode, ownedShips, publicMode, session, snapshot]);
+  }, [drafts, ownedShips, publicMode, session, snapshot]);
   const cardPhaseKey = snapshot && me
     ? `${snapshot.matchId}:${snapshot.turnNumber}:${snapshot.phase}:${snapshot.phase === 'Firing' && snapshot.firingParticipantId === me.id ? 'mine' : 'other'}`
     : null;
@@ -563,9 +329,9 @@ function App() {
     setMessage(`Created room ${response.joinCode}.`);
   }
 
-  async function joinMatch() {
+  async function joinMatch(requestedCode = joinCode) {
     // Spaces or dots between the words mean the dash (playtest M7); the server reads it so too.
-    const code = normalizeJoinCode(joinCode);
+    const code = normalizeJoinCode(requestedCode);
     try {
       const identity = await get<MatchIdentity>(`/api/matches/by-code/${encodeURIComponent(code)}`);
       if (identity.hasUnclaimedSeats || identity.hasOfflineSeats) {
@@ -650,15 +416,6 @@ function App() {
     setPendingRestore(null);
     setSession(claimed);
     setMessage(`Took command as ${seat.displayName}.`);
-  }
-
-  async function loadSnapshot(matchId: string) {
-    // The snapshot is the whole game, so it is only for the people at the table. The token proves
-    // this device is one of them; the match id proves nothing, since it is handed out by the
-    // room-code lookup and echoed in every notification.
-    const next = await get<MatchSnapshot>(`/api/matches/${matchId}/snapshot`, session?.participantToken);
-    applySnapshot(next);
-    return next;
   }
 
   async function createShipFromForm() {
@@ -1490,58 +1247,6 @@ function App() {
     ));
   }
 
-  function clearSession() {
-    clearLocalMatchState();
-    setSession(null);
-  }
-
-  function clearLocalMatchState() {
-    localStorage.removeItem(sessionKey);
-    localStorage.removeItem(draftsKey);
-    setDrafts({});
-    setFiringDrafts({});
-    setEditingShipId(null);
-    setActiveFleetId(null);
-    // The board goes with the rest of it, and this is the load-bearing half. Version numbers are
-    // per match and start again from one, so a device leaving a long game and joining a fresh room
-    // carried a high water mark into it: applySnapshot drops anything at or below the version it
-    // last saw, and the new room's first snapshot is version 1. The join succeeded, the request
-    // returned the right board, and the screen went on showing the previous match's room code and
-    // fleet - until that room happened to out-number the one before it.
-    applySnapshot(null);
-  }
-
-  // Called for the snapshot loads that keep a stored session alive. A 404 means the match is gone;
-  // a 403 means this device's token no longer opens it, which for a session read back out of
-  // storage comes to the same thing - nothing this screen can do will make it work again, so the
-  // only useful answer is to let go and offer the join form.
-  //
-  // `background` says whether the player asked for this. The success path of background traffic was
-  // already routed to the activity line, with the reason written beside it: writing it to the
-  // message line overwrote whatever the player was reading. The failure path was not, so the shape
-  // it was fixed for came straight back through it - your shot is refused with a specific reason,
-  // the opponent moves a ship half a second later, that push-triggered GET times out on venue wifi,
-  // and the reason your shot failed is replaced by "The ForceSignal server did not answer within 15
-  // seconds". The refusal was the only copy of that information and it is gone.
-  //
-  // The session-expired branch is deliberately not background-aware. It is not a report about
-  // traffic, it is the session ending underneath the player, and every control on the screen has
-  // just stopped working - so it takes the message line whoever asked.
-  function handleSessionError(error: unknown, background = false) {
-    if (error instanceof ApiRequestError && (error.status === 404 || error.status === 403)) {
-      clearSession();
-      setMessage('Match session expired. Create or join a room again.', 'error');
-      return;
-    }
-
-    if (background) {
-      setActivity(`Could not refresh: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-
-    reportError(error);
-  }
-
   // On a phone the tabs sit well above the map, and switching to it left the table below the fold
   // under the banner. Bring the map up to the top of the screen when it is chosen.
   const previousViewRef = useRef(activeView);
@@ -1555,17 +1260,49 @@ function App() {
 
   // The primary match command, repeated in the banner. On a phone the sidebar that holds the
   // commands is thousands of pixels down the page; the banner is always on screen.
-  const bannerAction: BannerAction | null = commands.ready === 'primary'
-    ? { label: 'Ready', onClick: () => run(() => setReadyState(true)), disabled: busy }
-    : commands.start === 'primary'
-      ? { label: 'Start battle', onClick: () => { if (commands.startSummary && window.confirm(commands.startSummary)) run(startBattle); }, disabled: busy }
-      : commands.lock === 'primary'
-      ? { label: 'Lock Fleet Orders', onClick: () => lockIfMeant(), disabled: busy }
-      : commands.reveal === 'primary'
-        ? { label: 'Reveal Fleet Orders', onClick: () => run(revealOwnedOrders), disabled: busy }
-        : commands.advance === 'primary'
-          ? { label: 'Advance Turn', onClick: () => run(advanceTurn), disabled: busy }
-          : null;
+  const bar = barModel(commands, { phase: snapshot?.phase ?? '', ordersComplete: Boolean(me?.ordersComplete) });
+  const leaveSession = () => {
+    if (window.confirm(`Leave this match on this device? Your seat and ships stay in the match. You can take the seat back with the room code ${session?.joinCode ?? ''} while the battle is on, from this or another device. Save a snapshot first if you want to keep the match after everyone leaves.`)) clearSession();
+  };
+  const backAction = route.sheet ? route.closeSheet : screen === 'home'
+    ? route.sheet === 'new' || route.sheet === 'join' ? route.closeSheet : null
+    : openSystem === 'fullthrust' ? leaveSession : () => setGroundSystem(null);
+  const tableRulesPoints = <div className="table-setup">
+    <span className="label">Table</span>
+    <div className="table-fields">
+      <label>Width<input type="number" min="24" max="144" disabled={!isHost} value={tableForm.width} onChange={(event) => setTableForm({ ...tableForm, width: wholeNumberFrom(event.target.value, 24, 24, 144) })} /></label>
+      <label>Depth<input type="number" min="24" max="96" disabled={!isHost} value={tableForm.depth} onChange={(event) => setTableForm({ ...tableForm, depth: wholeNumberFrom(event.target.value, 24, 24, 96) })} /></label>
+    </div>
+    {isHost ? <button className="ghost" disabled={busy} onClick={() => run(updateTable)}>Set Table</button> : <p className="privacy">The host sets the table.</p>}
+    <RulesProfileEditor value={snapshot?.rules ?? blankRulesProfile} editable={snapshot?.phase === 'FleetSetup' && isHost} lockedReason={snapshot?.phase === 'FleetSetup' && !isHost ? 'The host sets the rules profile for this match.' : undefined} onApply={(rules) => { if (snapshot?.phase === 'FleetSetup') run(() => updateRulesProfile(rules)); }} />
+    <div className="table-setup">
+      <span className="label">Points per player</span>
+      <div className="table-fields"><label>Limit<input type="number" min="0" max="99999" disabled={!isHost} value={pointsLimitForm} onChange={(event) => setPointsLimitForm(event.target.value)} /></label><div className="points-readout"><strong>{shipsPoints(ownedShips)}</strong><small>{(snapshot?.pointsLimit ?? 0) > 0 ? `of ${snapshot?.pointsLimit}` : 'no limit'}</small></div></div>
+      {isHost ? <button className="ghost" disabled={busy} onClick={() => run(updatePointsLimit)}>Set Limit</button> : null}
+      <p className="privacy">0 means unlimited. Only the owner can change it, which is how both sides agree to a mismatch.</p>
+    </div>
+  </div>;
+  const menuActions = [
+    ...(bar.menu.some((command) => command.id === 'advance') ? [{ id: 'advance', label: 'Advance Turn', disabled: busy, onClick: () => { if (commands.advanceWarning && !window.confirm(commands.advanceWarning)) return; run(advanceTurn); } }] : []),
+    ...(damageUndo ? [{ id: 'undo', label: 'Undo last damage', disabled: busy, onClick: undoLastDamage }] : []),
+    { id: 'public', label: 'Public Display', pressed: publicMode, onClick: () => { setPublicMode((value) => !value); setActiveView('map'); } },
+    { id: 'print', label: 'Print Cards', onClick: printShipCards },
+    { id: 'save', label: 'Save Snapshot', onClick: exportSnapshotBackup },
+    ...(commands.reopenSetup ? [{ id: 'reopen', label: 'Back to Setup', onClick: () => { if (window.confirm('Send everyone back to fleet setup? Everyone will need to press Ready again, and the host presses Start battle. You can do this until the first order is locked.')) run(reopenSetupAction); } }] : []),
+    { id: 'leave', label: 'Leave Device Session', tone: 'danger' as const, onClick: leaveSession },
+    ...(commands.endBattle ? [{ id: 'end', label: 'End Battle', tone: 'danger' as const, onClick: () => { if (window.confirm('End the battle for everyone? No more turns can be played in this match. Save a snapshot first if you might want to play on.')) run(endBattle); } }] : []),
+  ];
+  const barAction = (command: typeof bar.primary): ActionBarAction | null => {
+    if (!command) return null;
+    const onClick = command.id === 'ready' ? () => run(() => setReadyState(true))
+      : command.id === 'unready' ? () => run(() => setReadyState(false))
+        : command.id === 'start' ? () => { if (commands.startSummary && window.confirm(commands.startSummary)) run(startBattle); }
+          : command.id === 'lock' ? () => lockIfMeant()
+            : command.id === 'resume' ? () => run(resumePlotting)
+              : command.id === 'reveal' ? () => run(revealOwnedOrders)
+                : () => { if (commands.advanceWarning && !window.confirm(commands.advanceWarning)) return; run(advanceTurn); };
+    return { label: command.label, disabled: busy || command.blocked, onClick };
+  };
 
   // A message is about the phase it was said in. Once the match moves on it is old news, and a
   // "Ship added to fleet." still showing in the firing phase reads as something that just happened.
@@ -1584,132 +1321,37 @@ function App() {
   }, [phaseKey, dismissNotice]);
 
   return (
-    <main className={publicMode ? 'shell public-mode' : 'shell'}>
-      {helpOpen ? (
+    <main className={publicMode ? 'shell public-mode' : 'shell'} data-screen={screen}>
+      {route.sheet === 'help' ? (
         <Suspense fallback={null}>
           <HelpGuide
-            currentStepId={helpStepFor(gameMode === 'fullthrust' && snapshot ? {
+            currentStepId={helpStepFor(openSystem === 'fullthrust' && snapshot ? {
               phase: snapshot.phase,
               rulesPlayable: gapsIn(snapshot.rules ?? blankRulesProfile).length === 0,
               shipCount: snapshot.ships.length,
             } : null)}
-            onClose={() => setHelpOpen(false)}
+            onClose={route.closeSheet}
           />
         </Suspense>
       ) : null}
-      <section className="topbar">
-        <div>
-          <h1>ForceSignal</h1>
-          <p>Space fleet tabletop companion for synchronized orders and battle records.</p>
-        </div>
-        <div className="topbar-status">
-          {!publicMode ? (
-            <button className="ghost help-open" type="button" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>How to play</button>
-          ) : null}
-          {/* The phase and the link chip describe the Full Thrust match; under a ground engine they
-              would be describing a screen that is not showing. */}
-          <strong>
-            {gameMode === 'stargrunt'
-              ? 'StarGrunt II'
-              : gameMode === 'dirtside'
-                ? 'Dirtside II'
-                : snapshot
-                  ? `${formatPhase(snapshot.phase)} · Turn ${snapshot.turnNumber}${snapshot.tableWidth ? ` · ${snapshot.tableWidth}x${snapshot.tableDepth}` : ''}`
-                  : 'No match'}
-          </strong>
-          {session && gameMode === 'fullthrust' && !publicMode ? (
-            // The room code lives at the foot of the sidebar, which on a phone is the foot of a very
-            // long page. This keeps it one tap from anywhere.
-            <button
-              className="ghost room-chip"
-              type="button"
-              aria-label={`Room ${snapshot?.joinCode ?? session.joinCode}: show the code and invite link`}
-              onClick={() => document.querySelector('.room-code')?.scrollIntoView({ block: 'center' })}
-            >Room {snapshot?.joinCode ?? session.joinCode}</button>
-          ) : null}
-          {session && gameMode === 'fullthrust' ? (
-            <span className={`link-state ${connectionState}`} title={`Realtime link ${connectionState}`}>
-              {connectionState === 'live' ? 'Link live' : connectionState === 'reconnecting' ? 'Reconnecting' : 'Link lost'}
-            </span>
-          ) : null}
-          {publicMode ? (
-            // The side panel that owns the toggle is hidden in public mode, so the exit lives here.
-            <button className="ghost" type="button" onClick={() => setPublicMode(false)}>Exit Public Display</button>
-          ) : null}
-          {featuresUnread && !publicMode ? (
-            <span className="features-note" role="status">
-              The server did not say which other games it offers, so StarGrunt and Dirtside are hidden for now.
-              {' '}
-              <button className="ghost" type="button" onClick={loadFeatures}>Check Again</button>
-            </span>
-          ) : null}
-          {features.starGrunt && !publicMode ? (
-            <button
-              className="ghost"
-              type="button"
-              onClick={() => setGameMode((current) => (current === 'stargrunt' ? 'fullthrust' : 'stargrunt'))}
-            >
-              {gameMode === 'stargrunt' ? 'Back to Full Thrust' : 'StarGrunt II'}
-            </button>
-          ) : null}
-          {features.dirtside && !publicMode ? (
-            <button
-              className="ghost"
-              type="button"
-              onClick={() => setGameMode((current) => (current === 'dirtside' ? 'fullthrust' : 'dirtside'))}
-            >
-              {gameMode === 'dirtside' ? 'Back to Full Thrust' : 'Dirtside II'}
-            </button>
-          ) : null}
-        </div>
-      </section>
-      {gameMode === 'fullthrust' && session && !publicMode ? (
-        <NextStepBanner
-          step={snapshot ? nextStep(snapshot, session.participantId) : null}
+      <AppHeader title={titleFor(shell)} system={systemLabel(systemFor(shell)) ?? undefined} onBack={backAction ?? undefined} backLabel={route.sheet ? (screen === 'home' && (route.sheet === 'new' || route.sheet === 'join') ? 'Home' : 'Close') : 'Leave to Home'} roomCode={session ? snapshot?.joinCode ?? session.joinCode : undefined} onRoomChip={session ? () => route.openSheet('menu') : undefined} linkState={session ? connectionState : undefined} onHelp={() => route.openSheet('help')} onMenu={session ? () => route.openSheet('menu') : undefined} menuOpen={route.sheet === 'menu'} publicMode={publicMode} onExitPublic={() => setPublicMode(false)} />
+      {route.sheet === 'menu' && session && !publicMode ? <Suspense fallback={null}><GameMenu roomCode={snapshot?.joinCode ?? session.joinCode} you={`${me?.displayName ?? displayName} · ${me?.role ?? 'Player'}`} rules={formatRulesProfile(snapshot?.rules)} actions={menuActions} onClose={route.closeSheet} footer={<LegalNotice />}>{snapshot?.phase !== 'FleetSetup' ? <div className="menu-table"><h3>Table, rules and points</h3>{tableRulesPoints}</div> : null}</GameMenu></Suspense> : null}
+      {groundSystem === null && session && !publicMode ? (
+        <ActionBar
+          {...(snapshot ? nextStep(snapshot, session.participantId) : { heading: null, you: null, waiting: null, yourMove: false })}
           notice={notice}
           onDismiss={dismissNotice}
-          action={bannerAction}
-          secondary={commands.unready ? { label: 'Not ready', onClick: () => run(() => setReadyState(false)), disabled: busy } : null}
+          action={barAction(bar.primary)}
+          secondary={barAction(bar.secondary)}
+          hint={bar.hint}
         />
       ) : null}
 
-      <section className="legal-notice" aria-label="Unofficial companion notice">
-        <div>
-          <strong>Unofficial companion</strong>
-          <p>ForceSignal is an unofficial tabletop companion. It is not affiliated with, endorsed by, or sponsored by Ground Zero Games.</p>
-          <p>Full Thrust and Ground Zero Games are trademarks/property of their respective owners. Use your own legally obtained rules and fleet data.</p>
-          {/* Creative Commons Attribution requires the artists to be credited wherever the work is
-              distributed, and this project distributes the sheet in its source tree - so the credit
-              stays whether or not a screen draws one. What changed is the claim: this used to read
-              as though the app used the icons, and no screen does. `UnitIcon.tsx` is imported by
-              nothing but its own test, so the set never reaches the bundle. Crediting artwork the
-              app does not show is over-generous rather than false; saying it shows it would have
-              been false. `unitIconCreditIsTrue` in UnitIcon.test.ts fails if either half of that
-              stops being so - including on the day somebody wires the icons up and the sentence
-              needs to go back to the stronger one. */}
-          {/* The marker, not the prose, is what UnitIcon.test.ts reads. The first version of that
-              guard matched on the sentence and was vacuous: JSX reflows, "no screen draws one yet"
-              was split across two source lines, and both branches of the check passed against a
-              string that appears nowhere. An attribute cannot be line-wrapped, so this says the
-              same thing in a form a guard can actually see. Change it to "shipped-and-shown" on
-              the day a screen renders one, and rewrite the sentence below to match. */}
-          <p className="icon-credit" data-icon-status="shipped-not-shown">
-            Ground unit artwork by Lorc, Delapouite, Skoll and sbed, from{' '}
-            <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a>
-            {' '}under{' '}
-            <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>.
-            The set ships with this project and is credited as that licence requires; no screen draws
-            one yet. Ship icons are original to ForceSignal.
-          </p>
-        </div>
-        <a href={officialRulesUrl} target="_blank" rel="noreferrer">Rules</a>
-      </section>
+      {openSystem === 'stargrunt' ? <StarGruntView onStatus={setGroundStatus} /> : null}
 
-      {gameMode === 'stargrunt' ? <StarGruntView /> : null}
+      {openSystem === 'dirtside' ? <DirtsideView onStatus={setGroundStatus} /> : null}
 
-      {gameMode === 'dirtside' ? <DirtsideView /> : null}
-
-      {gameMode === 'fullthrust' && !session && pendingRestore ? (
+      {!session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">
           <div>
             <span className="label">Restored room</span>
@@ -1733,203 +1375,17 @@ function App() {
           ) : null}
           <button className="ghost" type="button" onClick={() => setPendingRestore(null)}>Cancel</button>
         </section>
-      ) : gameMode !== 'fullthrust' ? null : !session ? (
-        <section className="panel auth-grid" aria-label="Create or join match">
-          {/* Forms, so Enter in either field does what its button does (playtest m9). Laid out as if
-              the forms were not there (display: contents), so the grid is unchanged. */}
-          <form className="auth-form" onSubmit={(event) => { event.preventDefault(); run(createMatch); }}>
-            <label>
-              Display name
-              <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-            </label>
-            <button type="submit" disabled={busy}>Create Match</button>
-          </form>
-          <form className="auth-form" onSubmit={(event) => { event.preventDefault(); run(joinMatch); }}>
-            <label>
-              Room code
-              <input value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} />
-            </label>
-            <button type="submit" disabled={busy}>Join Match</button>
-          </form>
-          <p className="privacy auth-wide">
-            One player creates a match and reads out the room code; the other joins with it.{' '}
-            <button className="link-button" type="button" onClick={() => setHelpOpen(true)}>New here? How to play</button>
-          </p>
-          <p className={`auth-status auth-wide ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{message}</p>
-          <button className="ghost auth-wide" type="button" onClick={() => setMessage(exportLastDeviceBackup())}>Export Last Device Backup</button>
-          <button className="ghost auth-wide" type="button" onClick={() => restoreInputRef.current?.click()}>Restore Match From Backup</button>
-          <input
-            ref={restoreInputRef}
-            className="file-input"
-            type="file"
-            accept=".json,application/json"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) {
-                run(() => restoreFromBackupFile(file));
-              }
-            }}
-          />
-        </section>
-      ) : (
-        <div className="workspace">
-          <aside className="panel side">
-            <div>
-              <span className="label">Room</span>
-              <RoomCode code={snapshot?.joinCode ?? session.joinCode} />
-            </div>
-            <div>
-              <span className="label">You</span>
-              <p>{me?.displayName ?? displayName} · {me?.role ?? 'Player'}</p>
-            </div>
-            {/* Table, rules and points are settled in fleet setup. After that they are a long way
-                to scroll past on a phone to reach the commands, so they fold away - still there to
-                read, and open again on a tap. Keyed on the phase so it opens itself for setup. */}
-            <details className="setup-details" key={snapshot?.phase === 'FleetSetup' ? 'setup' : 'play'} open={snapshot?.phase === 'FleetSetup'}>
-              <summary>Table, rules and points</summary>
-              <div className="table-setup">
-                <span className="label">Table</span>
-                <div className="table-fields">
-                  <label>
-                    Width
-                    <input type="number" min="24" max="144" disabled={!isHost} value={tableForm.width} onChange={(event) => setTableForm({ ...tableForm, width: wholeNumberFrom(event.target.value, 24, 24, 144) })} />
-                  </label>
-                  <label>
-                    Depth
-                    <input type="number" min="24" max="96" disabled={!isHost} value={tableForm.depth} onChange={(event) => setTableForm({ ...tableForm, depth: wholeNumberFrom(event.target.value, 24, 24, 96) })} />
-                  </label>
-                </div>
-                {/* Host only, as the server has it: a guest saw live controls the server then refused
-                    (playtest m13). */}
-                {isHost
-                  ? <button className="ghost" disabled={busy} onClick={() => run(updateTable)}>Set Table</button>
-                  : <p className="privacy">The host sets the table.</p>}
-              </div>
-              <RulesProfileEditor
-                value={snapshot?.rules ?? blankRulesProfile}
-                editable={snapshot?.phase === 'FleetSetup' && isHost}
-                lockedReason={snapshot?.phase === 'FleetSetup' && !isHost ? 'The host sets the rules profile for this match.' : undefined}
-                onApply={(rules) => {
-                  if (snapshot?.phase === 'FleetSetup') {
-                    run(() => updateRulesProfile(rules));
-                  }
-                }}
-              />
-              <div className="table-setup">
-                <span className="label">Points per player</span>
-                <div className="table-fields">
-                  <label>
-                    Limit
-                    <input
-                      type="number"
-                      min="0"
-                      max="99999"
-                      disabled={!isHost}
-                      value={pointsLimitForm}
-                      onChange={(event) => setPointsLimitForm(event.target.value)}
-                    />
-                  </label>
-                  <div className="points-readout">
-                    <strong>{shipsPoints(ownedShips)}</strong>
-                    <small>{(snapshot?.pointsLimit ?? 0) > 0 ? `of ${snapshot?.pointsLimit}` : 'no limit'}</small>
-                  </div>
-                </div>
-                {isHost ? <button className="ghost" disabled={busy} onClick={() => run(updatePointsLimit)}>Set Limit</button> : null}
-                <p className="privacy">0 means unlimited. Only the owner can change it, which is how both sides agree to a mismatch.</p>
-              </div>
-            </details>
-            <div className="side-actions">
-              <span className="label">Match commands</span>
-              {/* Only what this phase and this seat allow, with the one thing to press now as the
-                  primary button. Every command used to show in every phase - Lock and Reveal during
-                  setup, Advance Turn on a guest's screen where the server refuses it. */}
-              {commands.ready === 'done' ? (
-                <>
-                  <button className="ghost" disabled>Ready ✓</button>
-                  {commands.unready ? <button className="ghost" onClick={() => run(() => setReadyState(false))} disabled={busy}>Not ready</button> : null}
-                </>
-              ) : commands.ready ? (
-                <>
-                  <button className={commandClass(commands.ready)} onClick={() => run(() => setReadyState(true))} disabled={busy || Boolean(commands.readyBlocker)}>Ready</button>
-                  {commands.readyBlocker ? <small className="command-blocker">{commands.readyBlocker}</small> : null}
-                </>
-              ) : null}
-              {commands.start ? (
-                <>
-                  <button className={commandClass(commands.start)} onClick={() => { if (commands.startSummary && window.confirm(commands.startSummary)) run(startBattle); }} disabled={busy || commands.start === 'secondary'}>Start battle</button>
-                  {commands.startBlocker ? <small className="command-blocker">{commands.startBlocker}</small> : null}
-                </>
-              ) : null}
-              {commands.lock === 'primary' ? (
-                <button className={commandClass(commands.lock)} onClick={() => lockIfMeant()} disabled={busy}>Lock Fleet Orders</button>
-              ) : null}
-              {/* Only while the declaration still means nothing - once everyone has closed out,
-                  the phase has turned over and reopening the turn is not one player's to do. */}
-              {me?.ordersComplete && snapshot?.phase === 'OrderEntry' ? (
-                <button className="ghost" onClick={() => run(resumePlotting)} disabled={busy}>Resume Plotting</button>
-              ) : null}
-              {commands.reveal === 'primary' ? (
-                <button className={commandClass(commands.reveal)} onClick={() => run(revealOwnedOrders)} disabled={busy}>Reveal Fleet Orders</button>
-              ) : null}
-              {commands.advance ? (
-                <button
-                  className={commandClass(commands.advance)}
-                  onClick={() => {
-                    // Ending firing early takes the shot from every ship still waiting. That is
-                    // sometimes right - a player who has walked away - but never by accident.
-                    if (commands.advanceWarning && !window.confirm(commands.advanceWarning)) {
-                      return;
-                    }
-
-                    run(advanceTurn);
-                  }}
-                  disabled={busy}
-                >Advance Turn</button>
-              ) : null}
-              {commands.endBattle ? (
-                <button
-                  className="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    // For both devices and for good: the server refuses further turns once it is
-                    // over, so this asks first. A snapshot saved before it can be restored to play on.
-                    if (window.confirm('End the battle for everyone? No more turns can be played in this match. Save a snapshot first if you might want to play on.')) {
-                      run(endBattle);
-                    }
-                  }}
-                >End Battle</button>
-              ) : null}
-              {commands.reopenSetup ? (
-                <button
-                  className="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm('Send everyone back to fleet setup? Everyone will need to press Ready again, and the host presses Start battle. You can do this until the first order is locked.')) {
-                      run(reopenSetupAction);
-                    }
-                  }}
-                >Back to Setup</button>
-              ) : null}
-              <button className={publicMode ? 'ghost active' : 'ghost'} onClick={() => {
-                setPublicMode((current) => !current);
-                setActiveView('map');
-              }}>Public Display</button>
-              <button className="ghost" onClick={printShipCards}>Print Cards</button>
-              <button className="ghost" onClick={exportSnapshotBackup}>Save Snapshot</button>
-              <button
-                className="ghost"
-                onClick={() => {
-                  // Directly beneath Save Snapshot, and it drops the seat this device is holding.
-                  if (window.confirm(`Leave this match on this device? Your seat and ships stay in the match. You can take the seat back with the room code ${session.joinCode} while the battle is on, from this or another device. Save a snapshot first if you want to keep the match after everyone leaves.`)) {
-                    clearSession();
-                  }
-                }}
-              >Leave Device Session</button>
-            </div>
-          </aside>
-
+      ) : !session && screen === 'home' ? (
+        <Suspense fallback={null}>
+          <input ref={restoreInputRef} className="file-input" type="file" accept=".json,application/json" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) run(() => restoreFromBackupFile(file)); }} />
+            {route.sheet === 'new' ? <NewGameScreen features={features} featuresUnread={featuresUnread} onCheckAgain={loadFeatures} displayName={displayName} onDisplayName={setDisplayName} onCreateFullThrust={() => run(createMatch)} onChooseGround={(system) => { setGroundSystem(system); route.closeSheet(); }} busy={busy} message={message ? notice : null} />
+            : route.sheet === 'join' ? <JoinScreen displayName={displayName} onDisplayName={setDisplayName} joinCode={joinCode} onJoinCode={setJoinCode} onJoin={() => run(joinMatch)} busy={busy} message={message ? notice : null} />
+              : <HomeScreen recents={recents} onOpenRecent={(game) => { if (game.system === 'fullthrust') { setJoinCode(game.key); run(() => joinMatch(game.key)); } else if (game.handle) { writeStorage(game.system === 'stargrunt' ? starGruntGameKey : dirtsideGameKey, game.handle); setGroundSystem(game.system); } else setRecents(forgetRecentGame(game.system, game.key)); }} onForgetRecent={(game) => setRecents(forgetRecentGame(game.system, game.key))} onNewGame={() => route.openSheet('new')} onJoin={() => route.openSheet('join')} onExportBackup={() => setMessage(exportLastDeviceBackup())} onRestoreBackup={() => restoreInputRef.current?.click()} message={message ? notice : null} busy={busy} />}
+        </Suspense>
+      ) : groundSystem !== null ? null : session ? (
+        <div className="workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <section className="panel board" aria-label="Match console">
+            {snapshot?.phase === 'FleetSetup' ? <details className="setup-details" key="setup" open><summary>Table, rules and points</summary>{tableRulesPoints}</details> : null}
             <div className="section-head">
               <div>
                 <span className="label">Profile</span>
@@ -2589,7 +2045,7 @@ function App() {
             ) : null}
           </section>
         </div>
-      )}
+      ) : null}
     </main>
   );
 
@@ -2648,6 +2104,3 @@ createRoot(root).render(
 );
 
 /** A match command's button style: the one thing to press now is solid, anything else is a ghost. */
-function commandClass(state: CommandState): string | undefined {
-  return state === 'primary' ? undefined : 'ghost';
-}

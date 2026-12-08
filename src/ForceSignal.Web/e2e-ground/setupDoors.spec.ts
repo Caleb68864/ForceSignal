@@ -24,6 +24,7 @@ test('two phones walk the setup doors', async ({ browser, request }) => {
   const { host } = await openSeededMatch(hostPage, request, { ready: false });
 
   await guestPage.goto('/');
+  await guestPage.getByRole('button', { name: 'Join with a room code' }).click();
   await guestPage.getByLabel('Display name').fill('Red Admiral');
   await guestPage.getByLabel('Room code').fill(host.joinCode);
   await guestPage.getByRole('button', { name: 'Join Match' }).click();
@@ -54,6 +55,8 @@ test('two phones walk the setup doors', async ({ browser, request }) => {
   await assertBannerActionFits(hostPage);
   await assertBannerActionFits(guestPage);
 
+  // Back to Setup is in the game menu now, not on the page.
+  await hostPage.getByRole('button', { name: 'Game menu' }).click();
   const backToSetup = hostPage.getByRole('button', { name: 'Back to Setup', exact: true });
   await expect(backToSetup).toBeVisible();
   await acceptNextDialog(hostPage);

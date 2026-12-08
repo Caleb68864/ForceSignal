@@ -57,14 +57,14 @@ async function openStar(concluded?: { concludedBy: string }) {
   localStorage.setItem(starGruntGameKey, JSON.stringify(game));
   starMocks.readGame.mockResolvedValue(starSnapshot(concluded));
   render(<StarGruntView />);
-  await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' });
+  await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
 }
 
 async function openDirt(concluded?: { concludedBy: string }) {
   localStorage.setItem(dirtsideGameKey, JSON.stringify(game));
   dirtMocks.readGame.mockResolvedValue(dirtSnapshot(concluded));
   render(<DirtsideView />);
-  await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice' });
+  await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' });
 }
 
 describe('ground end and room code UI', () => {
@@ -89,7 +89,7 @@ describe('ground end and room code UI', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     starMocks.endGame.mockResolvedValue(starSnapshot({ concludedBy: 'a device' }));
     fireEvent.click(screen.getByText('Finish Game', { selector: 'button' }));
-    await screen.findByText('Game ended.', { selector: '.next-step-notice' });
+    await screen.findByText('Game ended.', { selector: '.next-step-notice span' });
     expect(starMocks.endGame).toHaveBeenCalledWith(game, 'a device');
   });
   it('test_05_a_concluded_stargrunt_game_shows_the_notice_and_no_turn_buttons_and_no_forms', async () => {
@@ -107,7 +107,7 @@ describe('ground end and room code UI', () => {
       units: [unit],
     });
     render(<StarGruntView />);
-    await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice' });
+    await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
     expect(screen.getByText('This game was ended by a device.')).toBeTruthy();
     for (const label of ['Begin Turn', 'blue goes first', 'red goes first', 'blue passes', 'red passes', 'End Turn']) {
       expect(screen.getByText(label, { selector: 'button' })).toHaveProperty('disabled', true);
@@ -127,7 +127,7 @@ describe('ground end and room code UI', () => {
     dirtMocks.endGame.mockResolvedValue(dirtSnapshot({ concludedBy: 'a device' }));
     fireEvent.click(screen.getByText('Finish Game', { selector: 'button' }));
     expect(confirm).toHaveBeenCalledWith('End this game for everyone? Nothing more can be played in it.');
-    await screen.findByText('Game ended.', { selector: '.next-step-notice' });
+    await screen.findByText('Game ended.', { selector: '.next-step-notice span' });
     expect(dirtMocks.endGame).toHaveBeenCalledWith(game, 'a device');
   });
   it('test_08_a_concluded_dirtside_game_hides_turn_buttons_and_shows_the_notice', async () => {
@@ -154,7 +154,7 @@ describe('ground end and room code UI', () => {
     render(<StarGruntView />);
     fireEvent.change(screen.getByLabelText('Game code'), { target: { value: 'cobalt raven nova iron' } });
     fireEvent.click(screen.getByText('Join Game'));
-    await screen.findByText('Joined Hill 43.', { selector: '.next-step-notice' });
+    await screen.findByText('Joined Hill 43.', { selector: '.next-step-notice span' });
     expect(starMocks.joinByCode).toHaveBeenCalledWith('cobalt raven nova iron');
 
     cleanup();
@@ -164,7 +164,7 @@ describe('ground end and room code UI', () => {
     render(<DirtsideView />);
     fireEvent.change(screen.getByLabelText('Game code'), { target: { value: 'cobalt raven nova iron' } });
     fireEvent.click(screen.getByText('Join Game'));
-    await screen.findByText('Joined Ridge Line.', { selector: '.next-step-notice' });
+    await screen.findByText('Joined Ridge Line.', { selector: '.next-step-notice span' });
     expect(dirtMocks.joinByCode).toHaveBeenCalledWith('cobalt raven nova iron');
   });
   it('test_12_an_unknown_room_code_shows_the_servers_sentence_and_a_long_code_still_joins_as_before', async () => {
@@ -180,7 +180,7 @@ describe('ground end and room code UI', () => {
     render(<StarGruntView />);
     fireEvent.change(screen.getByLabelText('Game code'), { target: { value: toGameCode(game) } });
     fireEvent.click(screen.getByText('Join Game'));
-    await screen.findByText('Joined Hill 43.', { selector: '.next-step-notice' });
+    await screen.findByText('Joined Hill 43.', { selector: '.next-step-notice span' });
     expect(starMocks.readGame).toHaveBeenCalledWith(game);
   });
 });

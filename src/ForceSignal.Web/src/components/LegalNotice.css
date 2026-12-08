@@ -1,0 +1,57 @@
+/* The notice is one line on every visit (owner decision D6); Details holds the full text. These rules
+   sit on top of the older .legal-notice look in style.css, which was written for the full text. */
+.legal-notice.legal-notice-collapsed {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  gap: 0 12px;
+  margin: 12px 0 0;
+  padding: 0 12px;
+  background: none;
+  border-color: var(--line);
+  font-size: 0.8rem;
+}
+
+.legal-notice-collapsed .legal-line {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.legal-notice-collapsed .legal-line strong {
+  display: inline;
+  margin: 0;
+  color: var(--amber);
+  text-transform: none;
+}
+
+.legal-details {
+  flex: 0 0 auto;
+}
+
+.legal-details[open] {
+  flex: 1 1 100%;
+}
+
+.legal-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.legal-details[open] > :not(summary) {
+  margin: 0 0 8px;
+}
+
+.legal-details[open] > a {
+  display: inline-flex;
+}
+
+/* A credit link stays on one line so it is never split across two lines of the sentence. */
+.legal-notice-collapsed .icon-credit a {
+  white-space: nowrap;
+}
