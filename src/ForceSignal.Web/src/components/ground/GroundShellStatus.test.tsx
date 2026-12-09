@@ -73,6 +73,9 @@ describe('ground shell status', () => {
     stored('stargrunt'); api.starRead.mockResolvedValue(starSnapshot());
     const onStatus = vi.fn(); const view = render(<StarGruntView onStatus={onStatus} />);
     await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
+    await waitFor(() => expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({
+      system: 'stargrunt', handle, name: 'Hill 43',
+    })));
     const status = onStatus.mock.lastCall?.[0];
     view.unmount();
     expect(onStatus).toHaveBeenLastCalledWith(status);
