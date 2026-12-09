@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useHashRoute } from './useHashRoute.ts';
 import type { Screen } from './screen.ts';
 
-afterEach(() => { window.history.replaceState(null, '', '/'); });
+// Hooks from earlier tests would otherwise stay mounted and keep rewriting the hash for their own screen.
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
 
 describe('useHashRoute', () => {
   it('test_11_an_empty_hash_is_normalised_to_the_screen_root', async () => {
@@ -58,5 +59,68 @@ describe('useHashRoute', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/home/help'));
     rerender({ screen: 'setup' });
     await waitFor(() => { expect(window.location.hash).toBe('#/setup'); expect(result.current.sheet).toBeNull(); });
+  });
+  it('test_25_open_path_pushes_and_the_path_follows', async () => {
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    const before = window.history.length;
+    act(() => result.current.openPath(['fleet', 'ship', 'x']));
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet', 'ship', 'x']));
+    expect(window.location.hash).toBe('#/setup/fleet/ship/x');
+    expect(window.history.length).toBe(before + 1);
+    expect(result.current.sheet).toBe('fleet');
+  });
+  it('test_26_up_from_the_editor_goes_back_one_entry_to_the_fleet_sheet', async () => {
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    act(() => result.current.openSheet('fleet'));
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet']));
+    act(() => result.current.openPath(['fleet', 'ship', 'x']));
+    await waitFor(() => expect(result.current.path).toHaveLength(4));
+    act(() => result.current.up());
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet']));
+    expect(window.location.hash).toBe('#/setup/fleet');
+  });
+  it('test_27_close_sheet_from_the_editor_returns_to_the_screen_root_in_one_call', async () => {
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    act(() => result.current.openSheet('fleet'));
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet']));
+    act(() => result.current.openPath(['fleet', 'ship', 'x']));
+    await waitFor(() => expect(result.current.path).toHaveLength(4));
+    act(() => result.current.closeSheet());
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    expect(result.current.path).toEqual(['setup']);
+  });
+  it('test_28_the_browser_back_button_steps_one_level_at_a_time', async () => {
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    act(() => result.current.openSheet('fleet'));
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet']));
+    act(() => result.current.openPath(['fleet', 'ship', 'x']));
+    await waitFor(() => expect(result.current.path).toHaveLength(4));
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'fleet']));
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.path).toEqual(['setup']));
+  });
+  it('test_29_open_path_ignores_a_path_the_route_table_rejects', async () => {
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    const before = window.history.length;
+    act(() => result.current.openPath(['numbers', 'ship', 'x']));
+    expect(window.location.hash).toBe('#/setup');
+    expect(window.history.length).toBe(before);
+    expect(result.current.path).toEqual(['setup']);
+  });
+  it('test_30_up_on_a_deep_link_replaces_the_entry_instead_of_leaving_the_app', async () => {
+    window.location.hash = '#/setup/fleet/ship/x';
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(result.current.path).toHaveLength(4));
+    const before = window.history.length;
+    act(() => result.current.up());
+    expect(window.location.hash).toBe('#/setup/fleet');
+    expect(result.current.path).toEqual(['setup', 'fleet']);
+    expect(window.history.length).toBe(before);
   });
 });

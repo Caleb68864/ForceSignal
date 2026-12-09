@@ -39,4 +39,20 @@ describe('screen helpers', () => {
     expect(resolveRoute('home', '#/home/new')).toEqual(['home', 'new']); expect(resolveRoute('home', '#/home/menu')).toEqual(['home']);
     expect(sheetsFor('home')).toEqual(['new', 'join', 'help']);
   });
+  it('test_21_setup_has_the_numbers_table_and_fleet_sheets', () => {
+    expect(sheetsFor('setup')).toEqual(['menu', 'help', 'numbers', 'table', 'fleet']);
+  });
+  it('test_22_the_ship_sub_route_resolves_on_setup', () => {
+    expect(resolveRoute('setup', '#/setup/fleet/ship/abc')).toEqual(['setup', 'fleet', 'ship', 'abc']);
+    expect(resolveRoute('setup', '#/setup/fleet/ship/new')).toEqual(['setup', 'fleet', 'ship', 'new']);
+  });
+  it('test_23_the_ship_sub_route_needs_an_id_and_the_right_parents', () => {
+    for (const hash of ['#/setup/fleet/ship', '#/setup/numbers/ship/abc', '#/setup/fleet/other/abc', '#/setup/fleet/ship/abc/extra']) {
+      expect(resolveRoute('setup', hash)).toEqual(['setup']);
+    }
+  });
+  it('test_24_other_screens_do_not_gain_the_ship_route', () => {
+    expect(resolveRoute('play', '#/play/fleet/ship/abc')).toEqual(['play']);
+    expect(resolveRoute('debrief', '#/play/fleet/ship/abc')).toEqual(['debrief']);
+  });
 });

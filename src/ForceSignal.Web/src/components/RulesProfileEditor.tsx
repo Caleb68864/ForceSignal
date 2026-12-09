@@ -10,6 +10,8 @@ type Props = {
   editable: boolean;
   /** Why it cannot be edited, when it cannot: a guest is told the host sets it (playtest m13). */
   lockedReason?: string;
+  /** Starts the editor open when it is hosted in a dedicated sheet. */
+  defaultOpen?: boolean;
   /** Sends a completed profile to the server. */
   onApply: (profile: RulesProfile) => void;
 };
@@ -21,7 +23,7 @@ type Props = {
  * starting suggestion. This form starts blank, saves what you type in this browser so you only do
  * it once, and reads and writes JSON so a table can share one file between them.
  */
-export function RulesProfileEditor({ value, editable, lockedReason, onApply }: Props) {
+export function RulesProfileEditor({ value, editable, lockedReason, defaultOpen = false, onApply }: Props) {
   const [draft, setDraft] = useState<RulesProfile>(value);
   // Both halves of what this browser is holding: the profiles, and anything under the same key that
   // this version cannot read whole. The second half used to be invisible - it came back coerced,
@@ -29,7 +31,7 @@ export function RulesProfileEditor({ value, editable, lockedReason, onApply }: P
   // nowhere to report it. There is now, and it is the same line the import reports into.
   const [store, setStore] = useState<SavedProfiles>(savedProfiles);
   const saved = store.profiles;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [importProblem, setImportProblem] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 

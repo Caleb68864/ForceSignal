@@ -81,22 +81,19 @@ test('a Full Thrust ship card lays its readouts out three across', async ({ page
   expect(new Set(tops).size).toBe(1);
 });
 
-test('Full Thrust folds the shipyard away once there is a fleet, so Ready is not 6,000px down', async ({ page, request }) => {
+test('Full Thrust setup board keeps Ready close on a phone', async ({ page, request }) => {
   await openSeededMatch(page, request, { ready: false });
-  const ready = page.getByRole('button', { name: 'Ready', exact: true }).first();
+  const ready = page.getByLabel('What to do next').getByRole('button', { name: 'Ready', exact: true });
   await expect(ready).toBeVisible();
-
-  const shipyard = page.locator('details.setup-shipyard');
-  await expect(shipyard).not.toHaveAttribute('open', '');
-  await expect(page.getByText(/2 ships in your fleet/)).toBeVisible();
-  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-  expect(pageHeight).toBeLessThan(5000);
-
-  // Nor does a ship card carry the helm, the order plot and Lock in setup, where they can only be refused.
-  await expect(page.locator('article.ship-card').getByRole('button', { name: 'Lock', exact: true })).toHaveCount(0);
-
-  await shipyard.locator('summary').click();
-  await expect(page.getByText('Add ship', { exact: true }).first()).toBeVisible();
+  const readyBox = await ready.boundingBox();
+  if (!readyBox) throw new Error('Ready has no bounding box');
+  expect(readyBox.y + readyBox.height).toBeLessThanOrEqual(844);
+  const board = page.getByRole('region', { name: 'Setup board' });
+  await expect(board).toBeVisible();
+  const boardBox = await board.boundingBox();
+  if (!boardBox) throw new Error('Setup board has no bounding box');
+  expect(boardBox.height).toBeLessThanOrEqual(844 * 1.5);
+  await expect(page.locator('details.setup-shipyard')).toHaveCount(0);
 });
 
 test('the action bar takes under 15% of an 844px phone and stays 120px or less (Phase 2)', async ({ page, request }) => {

@@ -62,12 +62,16 @@ export function titleFor(state: ShellState): string {
 }
 
 export function sheetsFor(screen: Screen): readonly string[] {
-  return screen === 'home' ? ['new', 'join', 'help'] : ['menu', 'help'];
+  if (screen === 'home') return ['new', 'join', 'help'];
+  if (screen === 'setup') return ['menu', 'help', 'numbers', 'table', 'fleet'];
+  return ['menu', 'help'];
 }
 
 export function resolveRoute(screen: Screen, hash: string): string[] {
   const segments = hash.replace(/^#/, '').split('/').filter(Boolean);
-  if (segments[0] !== screen || segments.length > 2) return [screen];
+  if (segments[0] !== screen) return [screen];
+  if (screen === 'setup' && segments.length === 4 && segments[1] === 'fleet' && segments[2] === 'ship' && segments[3]) return segments;
+  if (segments.length > 2) return [screen];
   if (segments.length === 2 && !sheetsFor(screen).includes(segments[1])) return [screen];
   return segments.length === 2 ? [screen, segments[1]] : [screen];
 }

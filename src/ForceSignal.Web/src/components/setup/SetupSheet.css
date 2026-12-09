@@ -1,0 +1,19 @@
+.setup-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.setup-sheet-head { display: flex; align-items: center; gap: .75rem; }
+.setup-sheet-head h2 { flex: 1; }
+.setup-sheet-close { flex: 0 0 44px; width: 44px; min-height: 44px; font-size: 1.5rem; }
+.setup-sheet-body { flex: 1 0 auto; padding-block: 1rem; }
+.setup-sheet-footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); padding: .75rem 0; background: var(--bg); }
+
+@media print { .setup-sheet { display: none !important; } }

@@ -1,0 +1,4 @@
+.setup-screen {
+  padding: 12px;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}

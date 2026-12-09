@@ -98,223 +98,98 @@ export function PreTurnChecklist({
  * this form states comes off it: a screen ceiling of 3 and two tooltips full of published rolls were
  * this app telling the table what their rulebook says.
  */
-export function ShipProfileFields({ form, onChange, rules }: { form: ShipForm; onChange: (form: ShipForm) => void; rules?: RulesProfile }) {
-  const maxScreenLevel = rules?.maxScreenLevel ?? 0;
-  return (
-    <div className="profile-fields">
-      <div className="preset-strip">
-        <span className="label">Presets</span>
-        <div className="quick-actions">
-          {shipPresets.map((preset) => (
-            <button
-              key={preset.label}
-              className="ghost"
-              type="button"
-              onClick={() => onChange({
-                ...form,
-                ...preset.patch,
-                weapons: preset.patch.weapons?.map((weapon) => ({ ...weapon, id: newId() })) ?? form.weapons,
-              })}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label>
-        Ship name
-        <input value={form.name} onChange={(event) => onChange({ ...form, name: event.target.value })} />
-      </label>
-      <label>
-        Class
-        <input value={form.className} onChange={(event) => onChange({ ...form, className: event.target.value })} />
-      </label>
-      <label>
-        Ship icon
-        <select value={form.iconKey} onChange={(event) => onChange({ ...form, iconKey: event.target.value as ShipIconKey })}>
-          {shipIconOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
-        </select>
-      </label>
-      <label>
-        Thrust
-        <input type="number" min="0" max="20" value={form.thrustRating} onChange={(event) => onChange({ ...form, thrustRating: wholeNumberFrom(event.target.value, 0, 0, 20) })} />
-      </label>
-      <label>
-        Start velocity
-        <input type="number" min="0" value={form.currentVelocity} onChange={(event) => onChange({ ...form, currentVelocity: wholeNumberFrom(event.target.value, 0, 0, 999) })} />
-      </label>
-      <label>
-        Course
-        <input type="number" min="1" max="12" value={form.currentCourse} onChange={(event) => onChange({ ...form, currentCourse: wholeNumberFrom(event.target.value, 1, 1, 12) })} />
-      </label>
-      <label>
-        Position X
-        <input type="number" min="0" value={form.positionX} onChange={(event) => onChange({ ...form, positionX: numberFrom(event.target.value, 0, 0, 144) })} />
-      </label>
-      <label>
-        Position Y
-        <input type="number" min="0" value={form.positionY} onChange={(event) => onChange({ ...form, positionY: numberFrom(event.target.value, 0, 0, 96) })} />
-      </label>
-      <label>
-        Hull boxes
-        <input type="number" min="1" max="80" value={form.hullMax} onChange={(event) => onChange({ ...form, hullMax: wholeNumberFrom(event.target.value, 1, 1, 80) })} />
-      </label>
-      <label>
-        Armor boxes
-        <input type="number" min="0" max="40" value={form.armorMax} onChange={(event) => onChange({ ...form, armorMax: wholeNumberFrom(event.target.value, 0, 0, 40) })} />
-      </label>
-      <label>
-        Screens
-        <input type="number" min="0" max={maxScreenLevel} value={form.screenRating} onChange={(event) => onChange({ ...form, screenRating: wholeNumberFrom(event.target.value, 0, 0, maxScreenLevel) })} />
-      </label>
-      <label title="Each working fire control system directs fire at one target, and each rolls separately at a threshold check.">
-        Firecons
-        <input type="number" min="0" max="6" value={form.fireControlMax} onChange={(event) => onChange({ ...form, fireControlMax: wholeNumberFrom(event.target.value, 0, 0, 6) })} />
-      </label>
-      <label title={pointDefenceNote(rules)}>
-        Point defence
-        <input type="number" min="0" max="12" value={form.pointDefenseSystems} onChange={(event) => onChange({ ...form, pointDefenseSystems: wholeNumberFrom(event.target.value, 0, 0, 12) })} />
-      </label>
-      <label title="Fighter bays. Each holds one group; a carrier must hold course and speed to launch or recover, and a bay lost to a threshold check takes the group inside it.">
-        Fighter bays
-        <input type="number" min="0" max="12" value={form.fighterBays} onChange={(event) => onChange({ ...form, fighterBays: wholeNumberFrom(event.target.value, 0, 0, 12) })} />
-      </label>
-      <label title={damageControlNote(rules)}>
-        Damage control
-        <input type="number" min="0" max="12" value={form.damageControlParties} onChange={(event) => onChange({ ...form, damageControlParties: wholeNumberFrom(event.target.value, 0, 0, 12) })} />
-      </label>
-      <label>
-        Points (NPV)
-        <input type="number" min="0" max="99999" value={form.pointsValue} onChange={(event) => onChange({ ...form, pointsValue: wholeNumberFrom(event.target.value, 0, 0, 99999) })} />
-      </label>
-      {isFighterGroupForm(form) ? (
-        <>
-          <label>
-            Fighter status
-            <select value={form.fighterStatus} onChange={(event) => onChange({ ...form, fighterStatus: event.target.value as FighterStatus })}>
-              {fighterStatuses.map((status) => <option key={status}>{status}</option>)}
-            </select>
-          </label>
-          {/* Endurance and reach are the group's own, off the player's list. These boxes read
-              `form.fighterEnduranceMax || 6` and `form.fighterMaxRange || 24`, so a group nobody
-              had rated showed six turns and a reach of 24 while its state held zero and the server
-              - which was fixed to stop inventing exactly those two numbers - was sent nothing. The
-              `min="1"` was the other half: a table that plays no endurance rule and types 0 had it
-              clamped up to 1 and written down. Zero is unentered here, and the server agrees. */}
-          <label>
-            Endurance used
-            <input type="number" min="0" max={form.fighterEnduranceMax} value={form.fighterEnduranceUsed} onChange={(event) => onChange({ ...form, fighterEnduranceUsed: wholeNumberFrom(event.target.value, 0, 0, form.fighterEnduranceMax) })} />
-          </label>
-          <label>
-            Endurance max
-            <input type="number" min="0" max="24" value={form.fighterEnduranceMax} onChange={(event) => onChange({ ...form, fighterEnduranceMax: wholeNumberFrom(event.target.value, 0, 0, 24) })} />
-          </label>
-          <label>
-            Max range
-            <input type="number" min="0" max="120" value={form.fighterMaxRange} onChange={(event) => onChange({ ...form, fighterMaxRange: wholeNumberFrom(event.target.value, 0, 0, 120) })} />
-          </label>
-        </>
-      ) : null}
-      <div className="weapon-editor">
-        <div className="section-head compact">
-          <div>
-            <span className="label">Weapons</span>
-            <h3>{form.weapons.length} {form.weapons.length === 1 ? 'mount' : 'mounts'}</h3>
-          </div>
-          <button
-            className="ghost"
-            type="button"
-            onClick={() => onChange({
-              ...form,
-              weapons: [...form.weapons, newWeaponMount()],
-            })}
-          >
-            Add
-          </button>
-        </div>
-        {form.weapons.map((weapon) => (
-          <div className="weapon-row" key={weapon.id}>
-            <label>
-              Name
-              <input value={weapon.name} onChange={(event) => onChange(updateWeapon(form, weapon.id, { name: event.target.value }))} />
-            </label>
-            <label>
-              Type
-              <select
-                value={weapon.kind}
-                onChange={(event) => {
-                  // Changing the kind changes which procedure the engine runs, and nothing else.
-                  // It used to also clamp the reach to a published maximum and force a torpedo to
-                  // one shot - both numbers this app is not the source of. The player's figures
-                  // stay as typed; the rules profile they entered is what the server holds them to.
-                  onChange(updateWeapon(form, weapon.id, { kind: event.target.value as WeaponKind }));
-                }}
-              >
-                {weaponKinds.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
-              </select>
-            </label>
-            <label>
-              {weapon.kind === 'PulseTorpedo' ? 'Tubes' : 'Dice'}
-              <input type="number" min="1" max="12" value={weapon.attackDice} onChange={(event) => onChange(updateWeapon(form, weapon.id, { attackDice: wholeNumberFrom(event.target.value, 1, 1, 12) }))} />
-            </label>
-            <label>
-              Range
-              <input type="number" min="1" max="72" value={weapon.maxRange} onChange={(event) => onChange(updateWeapon(form, weapon.id, { maxRange: wholeNumberFrom(event.target.value, 1, 1, 72) }))} />
-            </label>
-            <div className="arc-toggles" role="group" aria-label={`${weapon.name} arcs`}>
-              <span className="label">Arcs</span>
-              <div className="arc-toggle-row">
-                {firableArcs.map((arc) => {
-                  const bears = weapon.arcs.includes(arc);
-                  return (
-                    <button
-                      key={arc}
-                      type="button"
-                      className={bears ? 'arc-toggle on' : 'arc-toggle'}
-                      aria-pressed={bears}
-                      title={arcLabel(arc)}
-                      onClick={() => onChange(updateWeapon(form, weapon.id, {
-                        arcs: bears
-                          ? weapon.arcs.filter((entry) => entry !== arc)
-                          : firableArcs.filter((entry) => entry === arc || weapon.arcs.includes(entry)),
-                      }))}
-                    >
-                      {arcAbbreviations[arc]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <label>
-              Ammo
-              <input type="number" min="0" max="99" value={weapon.ammoMax} onChange={(event) => onChange(updateWeapon(form, weapon.id, { ammoMax: wholeNumberFrom(event.target.value, 0, 0, 99), ammoUsed: Math.min(weapon.ammoUsed, wholeNumberFrom(event.target.value, 0, 0, 99)) }))} />
-            </label>
-            <label>
-              Used
-              <input type="number" min="0" max={weapon.ammoMax || 99} value={weapon.ammoUsed} onChange={(event) => onChange(updateWeapon(form, weapon.id, { ammoUsed: wholeNumberFrom(event.target.value, 0, 0, weapon.ammoMax || 99) }))} />
-            </label>
-            <label>
-              Reload
-              <input type="number" min="0" max="12" value={weapon.reloadTurns} onChange={(event) => onChange(updateWeapon(form, weapon.id, { reloadTurns: wholeNumberFrom(event.target.value, 0, 0, 12) }))} />
-            </label>
-            <button
-              className="ghost"
-              type="button"
-              onClick={() => onChange({
-                ...form,
-                weapons: form.weapons.filter((item) => item.id !== weapon.id),
-              })}
-            >
-              Remove
-            </button>
-          </div>
+type ShipFieldGroupProps = { form: ShipForm; onChange: (form: ShipForm) => void; rules?: RulesProfile };
+
+export function ShipIdentityFields({ form, onChange }: ShipFieldGroupProps) {
+  return <>
+    <div className="preset-strip">
+      <span className="label">Presets</span>
+      <div className="quick-actions">
+        {shipPresets.map((preset) => (
+          <button key={preset.label} className="ghost" type="button" onClick={() => onChange({
+            ...form,
+            ...preset.patch,
+            weapons: preset.patch.weapons?.map((weapon) => ({ ...weapon, id: newId() })) ?? form.weapons,
+          })}>{preset.label}</button>
         ))}
       </div>
     </div>
+    <label>Ship name<input value={form.name} onChange={(event) => onChange({ ...form, name: event.target.value })} /></label>
+    <label>Class<input value={form.className} onChange={(event) => onChange({ ...form, className: event.target.value })} /></label>
+    <label>Ship icon<select value={form.iconKey} onChange={(event) => onChange({ ...form, iconKey: event.target.value as ShipIconKey })}>
+      {shipIconOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+    </select></label>
+    <label>Points (NPV)<input type="number" min="0" max="99999" value={form.pointsValue} onChange={(event) => onChange({ ...form, pointsValue: wholeNumberFrom(event.target.value, 0, 0, 99999) })} /></label>
+    <label>Thrust<input type="number" min="0" max="20" value={form.thrustRating} onChange={(event) => onChange({ ...form, thrustRating: wholeNumberFrom(event.target.value, 0, 0, 20) })} /></label>
+  </>;
+}
+
+export function ShipStartFields({ form, onChange }: ShipFieldGroupProps) {
+  return <>
+    <label>Start velocity<input type="number" min="0" value={form.currentVelocity} onChange={(event) => onChange({ ...form, currentVelocity: wholeNumberFrom(event.target.value, 0, 0, 999) })} /></label>
+    <label>Course<input type="number" min="1" max="12" value={form.currentCourse} onChange={(event) => onChange({ ...form, currentCourse: wholeNumberFrom(event.target.value, 1, 1, 12) })} /></label>
+    <label>Position X<input type="number" min="0" value={form.positionX} onChange={(event) => onChange({ ...form, positionX: numberFrom(event.target.value, 0, 0, 144) })} /></label>
+    <label>Position Y<input type="number" min="0" value={form.positionY} onChange={(event) => onChange({ ...form, positionY: numberFrom(event.target.value, 0, 0, 96) })} /></label>
+  </>;
+}
+
+export function ShipHullFields({ form, onChange, rules }: ShipFieldGroupProps) {
+  const maxScreenLevel = rules?.maxScreenLevel ?? 0;
+  return <>
+    <label>Hull boxes<input type="number" min="1" max="80" value={form.hullMax} onChange={(event) => onChange({ ...form, hullMax: wholeNumberFrom(event.target.value, 1, 1, 80) })} /></label>
+    <label>Armor boxes<input type="number" min="0" max="40" value={form.armorMax} onChange={(event) => onChange({ ...form, armorMax: wholeNumberFrom(event.target.value, 0, 0, 40) })} /></label>
+    <label>Screens<input type="number" min="0" max={maxScreenLevel} value={form.screenRating} onChange={(event) => onChange({ ...form, screenRating: wholeNumberFrom(event.target.value, 0, 0, maxScreenLevel) })} /></label>
+    <label title="Each working fire control system directs fire at one target, and each rolls separately at a threshold check.">Firecons<input type="number" min="0" max="6" value={form.fireControlMax} onChange={(event) => onChange({ ...form, fireControlMax: wholeNumberFrom(event.target.value, 0, 0, 6) })} /></label>
+    <label title={pointDefenceNote(rules)}>Point defence<input type="number" min="0" max="12" value={form.pointDefenseSystems} onChange={(event) => onChange({ ...form, pointDefenseSystems: wholeNumberFrom(event.target.value, 0, 0, 12) })} /></label>
+    <label title="Fighter bays. Each holds one group; a carrier must hold course and speed to launch or recover, and a bay lost to a threshold check takes the group inside it.">Fighter bays<input type="number" min="0" max="12" value={form.fighterBays} onChange={(event) => onChange({ ...form, fighterBays: wholeNumberFrom(event.target.value, 0, 0, 12) })} /></label>
+    <label title={damageControlNote(rules)}>Damage control<input type="number" min="0" max="12" value={form.damageControlParties} onChange={(event) => onChange({ ...form, damageControlParties: wholeNumberFrom(event.target.value, 0, 0, 12) })} /></label>
+    {isFighterGroupForm(form) ? <>
+      <label>Fighter status<select value={form.fighterStatus} onChange={(event) => onChange({ ...form, fighterStatus: event.target.value as FighterStatus })}>{fighterStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>
+      {/* Unentered endurance and reach stay zero rather than displaying a rules default. */}
+      <label>Endurance used<input type="number" min="0" max={form.fighterEnduranceMax} value={form.fighterEnduranceUsed} onChange={(event) => onChange({ ...form, fighterEnduranceUsed: wholeNumberFrom(event.target.value, 0, 0, form.fighterEnduranceMax) })} /></label>
+      <label>Endurance max<input type="number" min="0" max="24" value={form.fighterEnduranceMax} onChange={(event) => onChange({ ...form, fighterEnduranceMax: wholeNumberFrom(event.target.value, 0, 0, 24) })} /></label>
+      <label>Max range<input type="number" min="0" max="120" value={form.fighterMaxRange} onChange={(event) => onChange({ ...form, fighterMaxRange: wholeNumberFrom(event.target.value, 0, 0, 120) })} /></label>
+    </> : null}
+  </>;
+}
+
+export function ShipWeaponFields({ form, onChange }: ShipFieldGroupProps) {
+  return <div className="weapon-editor">
+    <div className="section-head compact"><div><span className="label">Weapons</span><h3>{form.weapons.length} {form.weapons.length === 1 ? 'mount' : 'mounts'}</h3></div>
+      <button className="ghost" type="button" onClick={() => onChange({ ...form, weapons: [...form.weapons, newWeaponMount()] })}>Add</button>
+    </div>
+    {form.weapons.map((weapon) => <div className="weapon-row" key={weapon.id}>
+      <label>Name<input value={weapon.name} onChange={(event) => onChange(updateWeapon(form, weapon.id, { name: event.target.value }))} /></label>
+      <label>Type<select value={weapon.kind} onChange={(event) => {
+        // Changing the kind changes which procedure the engine runs, and nothing else.
+        onChange(updateWeapon(form, weapon.id, { kind: event.target.value as WeaponKind }));
+      }}>{weaponKinds.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select></label>
+      <label>{weapon.kind === 'PulseTorpedo' ? 'Tubes' : 'Dice'}<input type="number" min="1" max="12" value={weapon.attackDice} onChange={(event) => onChange(updateWeapon(form, weapon.id, { attackDice: wholeNumberFrom(event.target.value, 1, 1, 12) }))} /></label>
+      <label>Range<input type="number" min="1" max="72" value={weapon.maxRange} onChange={(event) => onChange(updateWeapon(form, weapon.id, { maxRange: wholeNumberFrom(event.target.value, 1, 1, 72) }))} /></label>
+      <div className="arc-toggles" role="group" aria-label={`${weapon.name} arcs`}><span className="label">Arcs</span><div className="arc-toggle-row">
+        {firableArcs.map((arc) => { const bears = weapon.arcs.includes(arc); return <button key={arc} type="button" className={bears ? 'arc-toggle on' : 'arc-toggle'} aria-pressed={bears} title={arcLabel(arc)} onClick={() => onChange(updateWeapon(form, weapon.id, { arcs: bears ? weapon.arcs.filter((entry) => entry !== arc) : firableArcs.filter((entry) => entry === arc || weapon.arcs.includes(entry)) }))}>{arcAbbreviations[arc]}</button>; })}
+      </div></div>
+      <label>Ammo<input type="number" min="0" max="99" value={weapon.ammoMax} onChange={(event) => onChange(updateWeapon(form, weapon.id, { ammoMax: wholeNumberFrom(event.target.value, 0, 0, 99), ammoUsed: Math.min(weapon.ammoUsed, wholeNumberFrom(event.target.value, 0, 0, 99)) }))} /></label>
+      <label>Used<input type="number" min="0" max={weapon.ammoMax || 99} value={weapon.ammoUsed} onChange={(event) => onChange(updateWeapon(form, weapon.id, { ammoUsed: wholeNumberFrom(event.target.value, 0, 0, weapon.ammoMax || 99) }))} /></label>
+      <label>Reload<input type="number" min="0" max="12" value={weapon.reloadTurns} onChange={(event) => onChange(updateWeapon(form, weapon.id, { reloadTurns: wholeNumberFrom(event.target.value, 0, 0, 12) }))} /></label>
+      <button className="ghost" type="button" onClick={() => onChange({ ...form, weapons: form.weapons.filter((item) => item.id !== weapon.id) })}>Remove</button>
+    </div>)}
+  </div>;
+}
+
+export function ShipProfileFields({ form, onChange, rules }: ShipFieldGroupProps) {
+  return (
+    <div className="profile-fields">
+      <ShipIdentityFields form={form} onChange={onChange} rules={rules} />
+      <ShipStartFields form={form} onChange={onChange} rules={rules} />
+      <ShipHullFields form={form} onChange={onChange} rules={rules} />
+      <ShipWeaponFields form={form} onChange={onChange} rules={rules} />
+    </div>
   );
 }
-export function ShipEditor({ ship, rules, onSave, onCancel }: { ship: Ship; rules?: RulesProfile; onSave: (form: ShipForm) => void; onCancel: () => void }) {
-  const [form, setForm] = useState<ShipForm>({
+
+export function shipFormFromShip(ship: Ship): ShipForm {
+  return {
     fleetName: '',
     faction: '',
     fleetColor: '#47f1ff',
@@ -340,7 +215,11 @@ export function ShipEditor({ ship, rules, onSave, onCancel }: { ship: Ship; rule
     fighterStatus: ship.fighterStatus,
     homeCarrierShipId: ship.homeCarrierShipId ?? '',
     pointsValue: ship.pointsValue ?? 0,
-  });
+  };
+}
+
+export function ShipEditor({ ship, rules, onSave, onCancel }: { ship: Ship; rules?: RulesProfile; onSave: (form: ShipForm) => void; onCancel: () => void }) {
+  const [form, setForm] = useState<ShipForm>(() => shipFormFromShip(ship));
 
   // What the ship looked like when this editor opened. The form is seeded once and deliberately
   // never re-seeded, because re-seeding would throw away whatever the player is part-way through
@@ -385,7 +264,7 @@ export function ShipEditor({ ship, rules, onSave, onCancel }: { ship: Ship; rule
  * The parts of a ship a profile save would overwrite. Compared as a whole rather than field by
  * field, because the question is only ever "did anything change", never "what".
  */
-function captureShipState(ship: Ship) {
+export function captureShipState(ship: Ship) {
   return {
     currentVelocity: ship.currentVelocity,
     currentCourse: ship.currentCourse,

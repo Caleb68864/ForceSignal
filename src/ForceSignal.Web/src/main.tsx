@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { CourseCompass, DamageControl, DamageControlPanel, DamageMeter, FiringConsole, PreTurnChecklist, ShipEditor, ShipProfileFields } from './components/ShipCard.tsx';
+import { CourseCompass, DamageControl, DamageControlPanel, DamageMeter, FiringConsole, PreTurnChecklist, ShipEditor } from './components/ShipCard.tsx';
 import { PlayMap } from './components/map/PlayMap.tsx';
 import { carrierImportRank, fleetPoints, nextShipName, shipsPoints } from './lib/fleetMath.ts';
 import { fleetCopyTargets, isOrderLocked } from './lib/orders.ts';
@@ -10,7 +10,7 @@ import { matchLogToCsv, matchLogToMarkdown } from './lib/reporting.ts';
 import { fleetExportToCsv, normalizeSavedFleets, parseFleetExport, toFleetExport } from './lib/fleetIo.ts';
 import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, maxLegalTurn, previewCourse, resetOrderDraft, toOrder, totalTurnSteps, turnManeuversForDraft, turnPatchFromManeuvers, usableThrust } from './lib/movement.ts';
 import { activeViewKey, defaultShipForm, draftsKey, fleetLibraryKey, gameModeKey, snapshotBackupKey, starGruntGameKey, dirtsideGameKey } from './constants.ts';
-import { downloadText, formatPhase, formatRulesProfile, slugify, wholeNumberFrom } from './lib/format.ts';
+import { downloadText, formatPhase, formatRulesProfile, slugify } from './lib/format.ts';
 import {
   ApiRequestError,
   get,
@@ -71,21 +71,22 @@ import { useMatchSession } from './lib/useMatchSession.ts';
 import { screenFor } from './lib/screen.ts';
 import { useHashRoute } from './lib/useHashRoute.ts';
 import { readRecentGames, recordRecentGame, forgetRecentGame, type RecentGame } from './lib/recentGames.ts';
+import type { SetupActions } from './components/setup/types.ts';
 
 const HomeScreen = lazy(() => import('./components/HomeScreen.tsx').then((module) => ({ default: module.HomeScreen })));
 const NewGameScreen = lazy(() => import('./components/NewGameScreen.tsx').then((module) => ({ default: module.NewGameScreen })));
 const JoinScreen = lazy(() => import('./components/JoinScreen.tsx').then((module) => ({ default: module.JoinScreen })));
 const GameMenu = lazy(() => import('./components/GameMenu.tsx').then((module) => ({ default: module.GameMenu })));
+const SetupScreen = lazy(() => import('./components/setup/SetupScreen.tsx').then((module) => ({ default: module.SetupScreen })));
 
 function App() {
-  const { displayName, setDisplayName, joinCode, setJoinCode, session, setSession, snapshot, applySnapshot, notice, message, setMessage, dismissNotice, activity, busy, run, connectionState, features, featuresUnread, loadFeatures, clearSession, clearLocalMatchState } = useMatchSession({ onFeatures: (flags) => setGroundSystem((current) => (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside) ? null : current), onLocalStateCleared: () => { localStorage.removeItem(draftsKey); setDrafts({}); setFiringDrafts({}); setEditingShipId(null); setActiveFleetId(null); } });
+  const { displayName, setDisplayName, joinCode, setJoinCode, session, setSession, snapshot, applySnapshot, notice, message, setMessage, reportError, dismissNotice, activity, busy, run, connectionState, features, featuresUnread, loadFeatures, clearSession, clearLocalMatchState } = useMatchSession({ onFeatures: (flags) => setGroundSystem((current) => (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside) ? null : current), onLocalStateCleared: () => { localStorage.removeItem(draftsKey); setDrafts({}); setFiringDrafts({}); setEditingShipId(null); } });
   const [drafts, setDrafts] = useState<Record<string, DraftOrder>>(() => readStored(draftsKey, readDrafts) ?? {});
   const autoRevealedFor = useRef<string | null>(null);
   const [firingDrafts, setFiringDrafts] = useState<Record<string, FiringDraft>>({});
   const [shipForm, setShipForm] = useState<ShipForm>(defaultShipForm);
   const [tableForm, setTableForm] = useState({ width: 72, depth: 48 });
   const [editingShipId, setEditingShipId] = useState<string | null>(null);
-  const [activeFleetId, setActiveFleetId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<BattleView>(() => readStored(activeViewKey, normalizeBattleView) ?? 'ships');
   const [mapFocusShipId, setMapFocusShipId] = useState<string | null>(null);
   const [shipCardMode, setShipCardMode] = useState<'helm' | 'fire' | 'damage'>('helm');
@@ -115,10 +116,6 @@ function App() {
   // Set by Print Cards and consumed once the ship grid is the view on screen. Printing straight
   // after switching the view raced the render and could print the previous tab.
   const [printRequested, setPrintRequested] = useState(false);
-  const [pointsLimitForm, setPointsLimitForm] = useState('0');
-  const [newFleetForm, setNewFleetForm] = useState<{ name: string; faction: string; fleetColor: string } | null>(null);
-  const [renameFleetForm, setRenameFleetForm] = useState<{ name: string; faction: string } | null>(null);
-  const fleetImportInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const spentDraftTurnRef = useRef<string | null>(null);
   /**
@@ -185,15 +182,6 @@ function App() {
     writeStorage(fleetLibraryKey, fleetLibrary);
   }, [fleetLibrary]);
 
-  // Keyed on the limit alone: re-seeding on every snapshot would overwrite what the player is
-  // part-way through typing into the box.
-  const pointsLimit = snapshot?.pointsLimit;
-  useEffect(() => {
-    if (pointsLimit !== undefined) {
-      setPointsLimitForm(String(pointsLimit));
-    }
-  }, [pointsLimit]);
-
   // An order is spent once movement resolves. Drop the local drafts then, so the next turn starts
   // from a clean plot instead of previewing - or silently re-locking - last turn's helm.
   //
@@ -232,10 +220,9 @@ function App() {
   }, [snapshot]);
 
   const me = snapshot?.participants.find((participant) => participant.id === session?.participantId);
-  const isHost = me?.role === 'Owner';
   const commands: MatchCommands = snapshot && session
     ? matchCommands(snapshot, session.participantId)
-    : { ready: null, unready: null, start: null, startBlocker: null, startSummary: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false, reopenSetup: false };
+    : { ready: null, unready: null, start: null, startBlocker: null, startSummary: null, startLockLine: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false, reopenSetup: false };
   // Keyed on the two dimensions alone, so a snapshot that changes nothing about the table does not
   // overwrite a width the player is typing.
   const tableWidth = snapshot?.tableWidth;
@@ -310,9 +297,6 @@ function App() {
   useEffect(() => {
     applyCardPhase();
   }, [cardPhaseKey]);
-  const activeFleet = ownedFleets.find((fleet) => fleet.id === activeFleetId) ?? ownedFleets[0];
-  const activeFleetShipCount = ownedShips.filter((ship) => ship.fleetId === activeFleet?.id).length;
-  const activeFleetPoints = shipsPoints(ownedShips.filter((ship) => ship.fleetId === activeFleet?.id));
   const ownedShipIds = useMemo(() => new Set(ownedShips.map((ship) => ship.id)), [ownedShips]);
   const visibleOwnedShipIds = useMemo(() => (publicMode ? new Set<string>() : ownedShipIds), [publicMode, ownedShipIds]);
 
@@ -418,66 +402,56 @@ function App() {
     setMessage(`Took command as ${seat.displayName}.`);
   }
 
-  async function createShipFromForm() {
+  async function createShipFromForm(form: ShipForm, fleetId: string | null) {
     if (!session) {
       return;
     }
 
-    const fleet = activeFleet ?? (await post<MatchSnapshot>(`/api/matches/${session.matchId}/fleets`, {
+    const fleet = fleetId ? { id: fleetId } : (await post<MatchSnapshot>(`/api/matches/${session.matchId}/fleets`, {
       participantToken: session.participantToken,
-      name: shipForm.fleetName,
-      faction: shipForm.faction,
-      fleetColor: shipForm.fleetColor,
+      name: form.fleetName,
+      faction: form.faction,
+      fleetColor: form.fleetColor,
     })).fleets.find((item) => item.ownerParticipantId === session.participantId);
     if (!fleet) {
       throw new Error('Fleet was not returned.');
     }
 
-    setActiveFleetId(fleet.id);
     const created = await post<MatchSnapshot>(`/api/fleets/${fleet.id}/ships`, {
       participantToken: session.participantToken,
-      name: shipForm.name,
-      className: shipForm.className,
-      thrustRating: shipForm.thrustRating,
-      initialVelocity: shipForm.currentVelocity,
-      initialCourse: shipForm.currentCourse,
-      startX: shipForm.positionX,
-      startY: shipForm.positionY,
-      hullMax: shipForm.hullMax,
-      armorMax: shipForm.armorMax,
-      screenRating: shipForm.screenRating,
-      fireControlMax: shipForm.fireControlMax,
-      pointDefenseSystems: shipForm.pointDefenseSystems,
-      fighterBays: shipForm.fighterBays,
-      damageControlParties: shipForm.damageControlParties,
-      weapons: shipForm.weapons,
-      iconKey: shipForm.iconKey,
-      fighterEnduranceMax: shipForm.fighterEnduranceMax,
-      fighterEnduranceUsed: shipForm.fighterEnduranceUsed,
-      fighterMaxRange: shipForm.fighterMaxRange,
-      fighterStatus: shipForm.fighterStatus,
-      homeCarrierShipId: shipForm.homeCarrierShipId || null,
-      pointsValue: shipForm.pointsValue,
+      name: form.name,
+      className: form.className,
+      thrustRating: form.thrustRating,
+      initialVelocity: form.currentVelocity,
+      initialCourse: form.currentCourse,
+      startX: form.positionX,
+      startY: form.positionY,
+      hullMax: form.hullMax,
+      armorMax: form.armorMax,
+      screenRating: form.screenRating,
+      fireControlMax: form.fireControlMax,
+      pointDefenseSystems: form.pointDefenseSystems,
+      fighterBays: form.fighterBays,
+      damageControlParties: form.damageControlParties,
+      weapons: form.weapons,
+      iconKey: form.iconKey,
+      fighterEnduranceMax: form.fighterEnduranceMax,
+      fighterEnduranceUsed: form.fighterEnduranceUsed,
+      fighterMaxRange: form.fighterMaxRange,
+      fighterStatus: form.fighterStatus,
+      homeCarrierShipId: form.homeCarrierShipId || null,
+      pointsValue: form.pointsValue,
     });
     applySnapshot(created);
-    setShipForm((current) => ({
-      ...current,
-      name: nextShipName(current.name),
-    }));
+    setShipForm({ ...form, name: nextShipName(form.name) });
     // Accepted as entered, but said: a ship with no thrust and no mounts is usually a form left at
     // its blanks, and it showed as Operational with a turn cap of 12 (playtest m4).
-    setMessage(shipForm.thrustRating === 0 && shipForm.weapons.length === 0
-      ? `${shipForm.name} was added with no thrust and no weapons. If that is not what its record card says, open Edit Stats.`
-      : 'Ship added to fleet.', shipForm.thrustRating === 0 && shipForm.weapons.length === 0 ? 'info' : undefined);
+    setMessage(form.thrustRating === 0 && form.weapons.length === 0
+      ? `${form.name} was added with no thrust and no weapons. If that is not what its record card says, open Edit Stats.`
+      : 'Ship added to fleet.', form.thrustRating === 0 && form.weapons.length === 0 ? 'info' : undefined);
   }
 
-  function exportOwnedFleet(format: 'json' | 'csv') {
-    const fleet = activeFleet;
-    if (!fleet) {
-      setMessage('Create a fleet before exporting.', 'error');
-      return;
-    }
-
+  function exportOwnedFleet(fleet: (typeof ownedFleets)[number], format: 'json' | 'csv') {
     const exportData = toFleetExport(fleet, ownedShips.filter((ship) => ship.fleetId === fleet.id));
     if (exportData.ships.length === 0) {
       setMessage('Add at least one ship before exporting.', 'error');
@@ -569,7 +543,6 @@ function App() {
     }
 
     applySnapshot(importedSnapshot);
-    setActiveFleetId(fleet.id);
     setMessage(`Brought ${exportData.ships.length} ship${exportData.ships.length === 1 ? '' : 's'} (${fleetPoints(exportData)} pts) into ${exportData.name}.`);
   }
 
@@ -876,18 +849,16 @@ function App() {
   async function removeOwnedFleet(fleet: (typeof ownedFleets)[number]) {
     if (!session) return;
     applySnapshot(await removeFleet(session.participantToken, fleet.id));
-    if (activeFleetId === fleet.id) setActiveFleetId(null);
     setMessage(`${fleet.name} removed.`);
   }
 
-  async function renameOwnedFleet(fleet: (typeof ownedFleets)[number]) {
-    if (!session || !renameFleetForm) return;
+  async function renameOwnedFleet(fleet: (typeof ownedFleets)[number], input: { name: string; faction: string }) {
+    if (!session) return;
     applySnapshot(await updateFleet(session.participantToken, fleet.id, {
-      name: renameFleetForm.name,
-      faction: renameFleetForm.faction,
+      name: input.name,
+      faction: input.faction,
       fleetColor: null,
     }));
-    setRenameFleetForm(null);
     setMessage('Fleet renamed.');
   }
 
@@ -1052,12 +1023,12 @@ function App() {
       ?? `Now playing against '${rules.name}'.`);
   }
 
-  async function updatePointsLimit() {
+  async function updatePointsLimit(limitInput: number) {
     if (!session) {
       return;
     }
 
-    const limit = Math.max(0, Math.min(99999, Math.round(Number(pointsLimitForm) || 0)));
+    const limit = Math.max(0, Math.min(99999, Math.round(limitInput || 0)));
     applySnapshot(await post<MatchSnapshot>(`/api/matches/${session.matchId}/points-limit`, {
       participantToken: session.participantToken,
       pointsLimit: limit,
@@ -1065,17 +1036,17 @@ function App() {
     setMessage(limit === 0 ? 'Points limit cleared.' : `Points limit set to ${limit} per player.`);
   }
 
-  async function createAdditionalFleet() {
-    if (!session || !newFleetForm) {
+  async function createAdditionalFleet(input: { name: string; faction: string; fleetColor: string }) {
+    if (!session) {
       return;
     }
 
     const knownFleetIds = new Set(snapshot?.fleets.map((fleet) => fleet.id) ?? []);
     const created = await post<MatchSnapshot>(`/api/matches/${session.matchId}/fleets`, {
       participantToken: session.participantToken,
-      name: newFleetForm.name,
-      faction: newFleetForm.faction,
-      fleetColor: newFleetForm.fleetColor,
+      name: input.name,
+      faction: input.faction,
+      fleetColor: input.fleetColor,
     });
     const fleet = created.fleets.find((item) => !knownFleetIds.has(item.id) && item.ownerParticipantId === session.participantId);
     if (!fleet) {
@@ -1083,17 +1054,10 @@ function App() {
     }
 
     applySnapshot(created);
-    setActiveFleetId(fleet.id);
-    setNewFleetForm(null);
     setMessage(`${fleet.name} created. Ships you add now join this fleet.`);
   }
 
-  function saveActiveFleetToLibrary() {
-    if (!activeFleet) {
-      setMessage('Create a fleet before saving it to the library.', 'error');
-      return;
-    }
-
+  function saveActiveFleetToLibrary(activeFleet: (typeof ownedFleets)[number]) {
     const exportData = toFleetExport(activeFleet, ownedShips.filter((ship) => ship.fleetId === activeFleet.id));
     if (exportData.ships.length === 0) {
       setMessage('Add at least one ship before saving this fleet.', 'error');
@@ -1116,18 +1080,48 @@ function App() {
     setMessage(`Removed ${entry.fleet.name} from the library.`);
   }
 
-  async function updateTable() {
+  async function updateTable(width: number, depth: number) {
     if (!session) {
       return;
     }
 
     applySnapshot(await post<MatchSnapshot>(`/api/matches/${session.matchId}/table`, {
       participantToken: session.participantToken,
-      tableWidth: tableForm.width,
-      tableDepth: tableForm.depth,
+      tableWidth: width,
+      tableDepth: depth,
     }));
-    setMessage(`Table set to ${tableForm.width} x ${tableForm.depth}.`);
+    setMessage(`Table set to ${width} x ${depth}.`);
   }
+
+  async function setupAct(work: () => Promise<unknown>): Promise<string | null> {
+    try {
+      await work();
+      return null;
+    } catch (error) {
+      reportError(error);
+      const message = typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
+        ? error.message
+        : '';
+      return message || 'That did not work.';
+    }
+  }
+
+  const setupActions: SetupActions = {
+    applyRules: (rules) => setupAct(() => updateRulesProfile(rules)),
+    saveTable: (width, depth) => setupAct(() => updateTable(width, depth)),
+    savePointsLimit: (limit) => setupAct(() => updatePointsLimit(limit)),
+    saveShip: (ship, form, fleetId) => setupAct(() => ship ? updateProfile(ship, form) : createShipFromForm(form, fleetId)),
+    duplicateShip: (ship) => setupAct(() => duplicateShip(ship)),
+    removeShip: (ship) => setupAct(() => removeOwnedShip(ship)),
+    createFleet: (input) => setupAct(() => createAdditionalFleet(input)),
+    renameFleet: (fleet, input) => setupAct(() => renameOwnedFleet(fleet, input)),
+    removeFleet: (fleet) => setupAct(() => removeOwnedFleet(fleet)),
+    importFleet: (file) => setupAct(() => importFleetFile(file)),
+    exportFleet: (fleet, format) => exportOwnedFleet(fleet, format),
+    saveFleetToLibrary: (fleet) => saveActiveFleetToLibrary(fleet),
+    bringLibraryFleet: (entry) => setupAct(() => bringLibraryFleet(entry)),
+    removeLibraryFleet,
+  };
 
   function exportAfterAction(format: 'json' | 'csv' | 'md') {
     if (!snapshot) {
@@ -1264,22 +1258,20 @@ function App() {
   const leaveSession = () => {
     if (window.confirm(`Leave this match on this device? Your seat and ships stay in the match. You can take the seat back with the room code ${session?.joinCode ?? ''} while the battle is on, from this or another device. Save a snapshot first if you want to keep the match after everyone leaves.`)) clearSession();
   };
-  const backAction = route.sheet ? route.closeSheet : screen === 'home'
+  const backAction = route.sheet ? route.up : screen === 'home'
     ? route.sheet === 'new' || route.sheet === 'join' ? route.closeSheet : null
     : openSystem === 'fullthrust' ? leaveSession : () => setGroundSystem(null);
   const tableRulesPoints = <div className="table-setup">
     <span className="label">Table</span>
     <div className="table-fields">
-      <label>Width<input type="number" min="24" max="144" disabled={!isHost} value={tableForm.width} onChange={(event) => setTableForm({ ...tableForm, width: wholeNumberFrom(event.target.value, 24, 24, 144) })} /></label>
-      <label>Depth<input type="number" min="24" max="96" disabled={!isHost} value={tableForm.depth} onChange={(event) => setTableForm({ ...tableForm, depth: wholeNumberFrom(event.target.value, 24, 24, 96) })} /></label>
+      <label>Width<input type="number" value={tableForm.width} disabled readOnly /></label>
+      <label>Depth<input type="number" value={tableForm.depth} disabled readOnly /></label>
     </div>
-    {isHost ? <button className="ghost" disabled={busy} onClick={() => run(updateTable)}>Set Table</button> : <p className="privacy">The host sets the table.</p>}
-    <RulesProfileEditor value={snapshot?.rules ?? blankRulesProfile} editable={snapshot?.phase === 'FleetSetup' && isHost} lockedReason={snapshot?.phase === 'FleetSetup' && !isHost ? 'The host sets the rules profile for this match.' : undefined} onApply={(rules) => { if (snapshot?.phase === 'FleetSetup') run(() => updateRulesProfile(rules)); }} />
+    <RulesProfileEditor value={snapshot?.rules ?? blankRulesProfile} editable={false} onApply={() => undefined} />
     <div className="table-setup">
       <span className="label">Points per player</span>
-      <div className="table-fields"><label>Limit<input type="number" min="0" max="99999" disabled={!isHost} value={pointsLimitForm} onChange={(event) => setPointsLimitForm(event.target.value)} /></label><div className="points-readout"><strong>{shipsPoints(ownedShips)}</strong><small>{(snapshot?.pointsLimit ?? 0) > 0 ? `of ${snapshot?.pointsLimit}` : 'no limit'}</small></div></div>
-      {isHost ? <button className="ghost" disabled={busy} onClick={() => run(updatePointsLimit)}>Set Limit</button> : null}
-      <p className="privacy">0 means unlimited. Only the owner can change it, which is how both sides agree to a mismatch.</p>
+      <div className="table-fields"><label>Limit<input type="number" value={snapshot?.pointsLimit ?? 0} disabled readOnly /></label><div className="points-readout"><strong>{shipsPoints(ownedShips)}</strong><small>{(snapshot?.pointsLimit ?? 0) > 0 ? `of ${snapshot?.pointsLimit}` : 'no limit'}</small></div></div>
+      <p className="privacy">The table and points are settled when the battle starts.</p>
     </div>
   </div>;
   const menuActions = [
@@ -1382,10 +1374,11 @@ function App() {
             : route.sheet === 'join' ? <JoinScreen displayName={displayName} onDisplayName={setDisplayName} joinCode={joinCode} onJoinCode={setJoinCode} onJoin={() => run(joinMatch)} busy={busy} message={message ? notice : null} />
               : <HomeScreen recents={recents} onOpenRecent={(game) => { if (game.system === 'fullthrust') { setJoinCode(game.key); run(() => joinMatch(game.key)); } else if (game.handle) { writeStorage(game.system === 'stargrunt' ? starGruntGameKey : dirtsideGameKey, game.handle); setGroundSystem(game.system); } else setRecents(forgetRecentGame(game.system, game.key)); }} onForgetRecent={(game) => setRecents(forgetRecentGame(game.system, game.key))} onNewGame={() => route.openSheet('new')} onJoin={() => route.openSheet('join')} onExportBackup={() => setMessage(exportLastDeviceBackup())} onRestoreBackup={() => restoreInputRef.current?.click()} message={message ? notice : null} busy={busy} />}
         </Suspense>
-      ) : groundSystem !== null ? null : session ? (
+      ) : groundSystem !== null ? null : session && snapshot && snapshot.phase === 'FleetSetup' && !publicMode ? (
+        <Suspense fallback={null}><SetupScreen snapshot={snapshot} meId={session.participantId} path={route.path} seed={shipForm} library={fleetLibrary} actions={setupActions} openPath={route.openPath} up={route.up} closeSheet={route.closeSheet} /></Suspense>
+      ) : session ? (
         <div className="workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <section className="panel board" aria-label="Match console">
-            {snapshot?.phase === 'FleetSetup' ? <details className="setup-details" key="setup" open><summary>Table, rules and points</summary>{tableRulesPoints}</details> : null}
             <div className="section-head">
               <div>
                 <span className="label">Profile</span>
@@ -1413,164 +1406,6 @@ function App() {
                 onExportLog={() => exportAfterAction('md')}
                 onSaveSnapshot={exportSnapshotBackup}
               />
-            ) : null}
-
-            {snapshot?.phase === 'FleetSetup' && activeView === 'ships' ? (
-              <section className="setup-workflow" aria-label="Fleet setup workflow">
-                <div className="setup-title">
-                  <div>
-                    <span className="label">Fleet setup</span>
-                    <h3>{activeFleet?.name ?? shipForm.fleetName}</h3>
-                  </div>
-                  <p>Add ships, tune stats, and move fleet files before marking ready.</p>
-                  <div className="setup-fleet-controls">
-                    {ownedFleets.length > 1 ? (
-                      <label className="active-fleet-select">
-                        Active fleet
-                        <select value={activeFleet?.id ?? ''} onChange={(event) => setActiveFleetId(event.target.value || null)}>
-                          {ownedFleets.map((fleet) => <option key={fleet.id} value={fleet.id}>{fleet.name}</option>)}
-                        </select>
-                      </label>
-                    ) : null}
-                    {ownedFleets.length > 0 ? (
-                      <button
-                        className="ghost"
-                        type="button"
-                        onClick={() => setNewFleetForm(newFleetForm
-                          ? null
-                          : { name: `Fleet ${ownedFleets.length + 1}`, faction: shipForm.faction, fleetColor: shipForm.fleetColor })}
-                      >
-                        {newFleetForm ? 'Cancel New Fleet' : 'New Fleet'}
-                      </button>
-                    ) : null}
-                    {activeFleet && activeFleet.ownerParticipantId === session?.participantId ? (
-                      <>
-                        <button className="ghost" type="button" onClick={() => setRenameFleetForm(renameFleetForm ? null : { name: activeFleet.name, faction: activeFleet.faction ?? '' })}>
-                          {renameFleetForm ? 'Cancel Rename' : 'Rename Fleet'}
-                        </button>
-                        <button className="ghost" type="button" disabled={busy} onClick={() => {
-                          const count = ownedShips.filter((ship) => ship.fleetId === activeFleet.id).length;
-                          if (window.confirm(`Remove ${activeFleet.name} and its ${count} ${count === 1 ? 'ship' : 'ships'}? This cannot be undone.`)) run(() => removeOwnedFleet(activeFleet));
-                        }}>Remove Fleet</button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-                {renameFleetForm && activeFleet ? (
-                  <div className="fleet-identity new-fleet">
-                    <label>Fleet name<input value={renameFleetForm.name} onChange={(event) => setRenameFleetForm({ ...renameFleetForm, name: event.target.value })} /></label>
-                    <label>Faction<input value={renameFleetForm.faction} onChange={(event) => setRenameFleetForm({ ...renameFleetForm, faction: event.target.value })} /></label>
-                    <button type="button" disabled={busy} onClick={() => run(() => renameOwnedFleet(activeFleet))}>Save Name</button>
-                  </div>
-                ) : null}
-                {newFleetForm ? (
-                  <div className="fleet-identity new-fleet">
-                    <label>
-                      Fleet name
-                      <input value={newFleetForm.name} onChange={(event) => setNewFleetForm({ ...newFleetForm, name: event.target.value })} />
-                    </label>
-                    <label>
-                      Faction
-                      <input value={newFleetForm.faction} onChange={(event) => setNewFleetForm({ ...newFleetForm, faction: event.target.value })} />
-                    </label>
-                    <label>
-                      Fleet color
-                      <input type="color" value={newFleetForm.fleetColor} onChange={(event) => setNewFleetForm({ ...newFleetForm, fleetColor: event.target.value })} />
-                    </label>
-                    <button type="button" disabled={busy} onClick={() => run(createAdditionalFleet)}>Create Fleet</button>
-                  </div>
-                ) : null}
-                {/* Once there is a fleet, the shipyard folds to one line: on a phone it was most of a
-                    6,300px page with Ready at the bottom (playtest M10). Open on a tap; opens itself
-                    while there is nothing to fold. */}
-                <details className="setup-shipyard" key={ownedShips.length === 0 ? 'empty' : 'has-ships'} open={ownedShips.length === 0}>
-                  <summary>
-                    {ownedShips.length === 0
-                      ? 'Add your first ship'
-                      : `${ownedShips.length} ${ownedShips.length === 1 ? 'ship' : 'ships'} in your fleet · add another ship, or bring and save fleets`}
-                  </summary>
-                  <div className="setup-grid">
-                    <div className="shipyard">
-                      <span className="label">Add ship</span>
-                      {ownedFleets.length === 0 ? (
-                        <div className="fleet-identity">
-                          <label>
-                            Fleet name
-                            <input value={shipForm.fleetName} onChange={(event) => setShipForm({ ...shipForm, fleetName: event.target.value })} />
-                          </label>
-                          <label>
-                            Faction
-                            <input value={shipForm.faction} onChange={(event) => setShipForm({ ...shipForm, faction: event.target.value })} />
-                          </label>
-                          <label>
-                            Fleet color
-                            <input type="color" value={shipForm.fleetColor} onChange={(event) => setShipForm({ ...shipForm, fleetColor: event.target.value })} />
-                          </label>
-                        </div>
-                      ) : null}
-                      <ShipProfileFields
-                        form={shipForm}
-                        onChange={setShipForm}
-                        rules={snapshot?.rules}
-                      />
-                      <button onClick={() => run(createShipFromForm)} disabled={busy}>Add Ship</button>
-                    </div>
-                    <div className="fleet-transfer">
-                      <span className="label">Fleet transfer</span>
-                      <div className="transfer-summary">
-                        <strong>{activeFleetShipCount}</strong>
-                        <span>{activeFleetShipCount === 1 ? 'ship' : 'ships'} in {activeFleet?.name ?? 'this fleet'} - {activeFleetPoints} pts{(snapshot?.pointsLimit ?? 0) > 0 ? ` of ${snapshot?.pointsLimit}` : ''}</span>
-                      </div>
-                      <div className="quick-actions">
-                        <button className="ghost" onClick={() => exportOwnedFleet('json')}>Export JSON</button>
-                        <button className="ghost" onClick={() => exportOwnedFleet('csv')}>Export CSV</button>
-                      </div>
-                      <button className="ghost" onClick={saveActiveFleetToLibrary}>Save Fleet To Library</button>
-                      <button onClick={() => fleetImportInputRef.current?.click()}>Import Fleet</button>
-                      <input
-                        ref={fleetImportInputRef}
-                        className="file-input"
-                        type="file"
-                        accept=".json,.csv,application/json,text/csv"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          event.target.value = '';
-                          if (file) {
-                            run(() => importFleetFile(file));
-                          }
-                        }}
-                      />
-                      <p className="privacy">Imports are for user-owned fleet data. Do not bundle official fleet lists, SSDs, logos, artwork, or copied rule text.</p>
-                      {fleetLibrary.length > 0 ? (
-                        <div className="fleet-library">
-                          <span className="label">Fleet library - this device</span>
-                          {fleetLibrary.map((entry) => {
-                            const points = fleetPoints(entry.fleet);
-                            const limit = snapshot?.pointsLimit ?? 0;
-                            return (
-                              <div className="fleet-library-row" key={`${entry.fleet.name}-${entry.savedAt}`}>
-                                <div>
-                                  <strong>{entry.fleet.name}</strong>
-                                  <small>
-                                    {entry.fleet.ships.length} {entry.fleet.ships.length === 1 ? 'ship' : 'ships'} - {points} pts
-                                    {limit > 0 && points > limit ? ` - ${points - limit} over` : ''}
-                                  </small>
-                                </div>
-                                <div className="quick-actions">
-                                  <button type="button" disabled={busy} onClick={() => run(() => bringLibraryFleet(entry))}>Bring</button>
-                                  <button className="ghost" type="button" onClick={() => removeLibraryFleet(entry)}>Remove</button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="privacy">Save a fleet to build a device library you can bring to any future match.</p>
-                      )}
-                    </div>
-                  </div>
-                </details>
-              </section>
             ) : null}
 
             {activeView === 'ships' ? (

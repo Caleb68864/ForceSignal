@@ -1,0 +1,11 @@
+.ship-steps { display: flex; gap: .5rem; overflow-x: auto; list-style: none; padding: 0 0 .75rem; margin: 0 0 1rem; }
+.ship-steps button { min-height: 44px; white-space: nowrap; }
+.ship-steps button[aria-current="step"] { border-color: var(--amber); color: var(--amber); }
+.ship-step-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.ship-step-fields > label { min-width: 0; }
+.ship-step-fields input, .ship-step-fields select { box-sizing: border-box; width: 100%; }
+.ship-step-fields .weapon-editor, .ship-step-fields .preset-strip, .ship-fleet-fields { grid-column: 1 / -1; }
+.ship-fleet-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.ship-fleet-fields label:first-child { grid-column: 1 / -1; }
+.ship-editor-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.ship-editor-actions button { min-height: 44px; }

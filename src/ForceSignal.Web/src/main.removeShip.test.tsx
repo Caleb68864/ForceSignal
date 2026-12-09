@@ -95,12 +95,7 @@ async function findButton(name: string) {
 }
 
 function shipRemoveButton(name: string) {
-  const card = screen.getByText(name, { selector: 'h3' }).closest('.ship-card');
-  const focusButton = [...(card?.querySelectorAll('button') ?? [])].find((item) => ['Focus', 'Focused'].includes(item.textContent?.trim() ?? ''));
-  if (focusButton?.textContent?.trim() === 'Focus') fireEvent.click(focusButton);
-  const button = [...(card?.querySelectorAll('button') ?? [])].find((item) => item.textContent?.trim() === 'Remove');
-  if (!button) throw new Error(`Remove button for ${name} was not found.`);
-  return button;
+  return screen.getByLabelText(`Remove ${name}`);
 }
 
 function unmountApps() {
@@ -194,11 +189,13 @@ async function openBoard(phase: 'FleetSetup' | 'OrderEntry' = 'FleetSetup') {
   fireEvent.click(await findButton('Create Match'));
   await screen.findByText('Created room ALPHA.');
   if (phase === 'FleetSetup') {
+    await screen.findByLabelText('Setup board');
+    fireEvent.click(screen.getByText('Edit your force', { selector: 'button' }));
+    await screen.findByRole('dialog', { name: 'Your force' });
     await screen.findByText('Patrol Group', { selector: 'h3' });
-    fireEvent.click(screen.getAllByText('Focus', { selector: 'button' })[0]);
-    await waitFor(() => expect((screen.getAllByText('Remove', { selector: 'button' })[0] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Fleet options', { selector: 'summary' }));
   } else {
-    await screen.findByText('Vigil', { selector: 'h3' });
+    await screen.findByText('Vigil');
   }
 }
 describe('setup removal and fleet naming', () => {
@@ -207,8 +204,7 @@ describe('setup removal and fleet naming', () => {
   it('test_01_each_owned_ship_card_has_a_remove_button_in_fleet_setup', async () => { await openBoard(); expect(screen.getAllByText('Remove', { selector: 'button' })).toHaveLength(2); });
   it('test_02_no_remove_button_appears_on_the_opponents_ship_or_after_setup', async () => {
     await openBoard();
-    const enemyCard = screen.getByText('Enemy', { selector: 'h3' }).closest('.ship-card');
-    expect([...((enemyCard?.querySelectorAll('button')) ?? [])].some((button) => button.textContent?.trim() === 'Remove')).toBe(false);
+    expect(screen.queryByLabelText('Remove Enemy')).toBeNull();
     unmountApps();
     await openBoard('OrderEntry');
     expect(screen.queryByText('Remove', { selector: 'button' })).toBeNull();
@@ -221,9 +217,9 @@ describe('setup removal and fleet naming', () => {
     expect(post.mock.calls.filter(([path]) => path === '/api/ships/ship-vigil/remove')).toHaveLength(0);
   });
   it('test_04_a_confirmed_remove_posts_to_the_ship_remove_route_with_the_token', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : setup(2))); fireEvent.click(shipRemoveButton('Vigil')); await waitFor(() => expect(post).toHaveBeenCalledWith('/api/ships/ship-vigil/remove', { participantToken: 'token-ALPHA' }, 'token-ALPHA')); });
-  it('test_05_the_card_disappears_when_the_new_snapshot_arrives_and_the_message_says_so', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); const next = { ...setup(2), ships: setup(2).ships.filter((s) => s.id !== 'ship-vigil') }; post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : next)); fireEvent.click(shipRemoveButton('Vigil')); await screen.findByText('Vigil removed.'); await waitFor(() => expect(screen.queryByText('Vigil', { selector: 'h3' })).toBeNull()); });
+  it('test_05_the_card_disappears_when_the_new_snapshot_arrives_and_the_message_says_so', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); const next = { ...setup(2), ships: setup(2).ships.filter((s) => s.id !== 'ship-vigil') }; post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : next)); fireEvent.click(shipRemoveButton('Vigil')); await screen.findByText('Vigil removed.'); await waitFor(() => expect(screen.queryByText('Vigil')).toBeNull()); });
   it('test_06_a_double_tap_removes_once', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); let resolve!: (value: MatchSnapshot) => void; const pending = new Promise<MatchSnapshot>((r) => { resolve = r; }); post.mockImplementation((path) => path === '/api/matches' ? Promise.resolve(session('ALPHA')) : pending); const button = shipRemoveButton('Vigil'); fireEvent.click(button); fireEvent.click(button); expect(post.mock.calls.filter(([path]) => path === '/api/ships/ship-vigil/remove')).toHaveLength(1); resolve(setup(2)); });
-  it('test_07_a_refusal_shows_as_an_alert', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); post.mockImplementation((path) => path === '/api/matches' ? Promise.resolve(session('ALPHA')) : Promise.reject(new Error('Battle has started.'))); fireEvent.click(shipRemoveButton('Vigil')); expect((await screen.findByRole('alert')).textContent).toContain('Battle has started.'); });
+  it('test_07_a_refusal_shows_as_an_alert', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); post.mockImplementation((path) => path === '/api/matches' ? Promise.resolve(session('ALPHA')) : Promise.reject(new Error('Battle has started.'))); fireEvent.click(shipRemoveButton('Vigil')); const sheet = await screen.findByRole('dialog', { name: 'Your force' }); await waitFor(() => expect(sheet.querySelector('[role="alert"]')?.textContent).toContain('Battle has started.')); });
   it('test_08_remove_fleet_confirms_with_the_ship_count_and_posts_to_the_fleet_remove_route', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : setup(2))); fireEvent.click(getButton('Remove Fleet')); await waitFor(() => expect(window.confirm).toHaveBeenCalledWith('Remove Patrol Group and its 2 ships? This cannot be undone.')); await waitFor(() => expect(post).toHaveBeenCalledWith('/api/fleets/fleet-blue/remove', { participantToken: 'token-ALPHA' }, 'token-ALPHA')); });
   it('test_09_removing_the_active_fleet_clears_the_active_fleet', async () => { await openBoard(); vi.spyOn(window, 'confirm').mockReturnValue(true); const next = { ...setup(2), fleets: [{ id: 'fleet-red', ownerParticipantId: 'other', name: 'Red Fleet', faction: 'Red', fleetColor: '#ff4d6d' }], ships: [] }; post.mockImplementation((path) => Promise.resolve(path === '/api/matches' ? session('ALPHA') : next)); fireEvent.click(getButton('Remove Fleet')); await screen.findByText('Patrol Group removed.'); await waitFor(() => expect(screen.queryByText('Remove Fleet', { selector: 'button' })).toBeNull()); });
   it('test_10_rename_fleet_opens_a_form_prefilled_with_the_current_name_and_faction', async () => { await openBoard(); fireEvent.click(getButton('Rename Fleet')); expect((screen.getByLabelText('Fleet name') as HTMLInputElement).value).toBe('Patrol Group'); expect((screen.getByLabelText('Faction') as HTMLInputElement).value).toBe('Blue'); });
