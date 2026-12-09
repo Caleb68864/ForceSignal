@@ -43,7 +43,7 @@ This queue built the Full Thrust play screen with a phase tab, Play Map, Ships a
 | 4.4 | Ships and waiting | 69, 72, 74–78 | done | Ships screen exists and is wired into the play shell. |
 | 4.5 | Debrief and play again | 63, 64, 71, 73, 76–78 | done | Opening placements are recorded on the device (`lib/rematch.ts`) because the snapshot does not keep them. |
 
-**Bundle.** `entry 132 / 147 kB gzip · lazy 186.7 / 164 kB gzip (26 chunks)`. The build succeeds; the lazy bundle exceeds its budget by 22.7 kB gzip and `check:bundle` exits nonzero. Spec 78 reports this to the owner; the budget script was not changed.
+**Bundle.** `entry 131.2 / 147 kB gzip · lazy 194.2 / 195 kB gzip (32 chunks)`, measured after rebasing onto Phase 3. The entry fell from 146.6 kB because the play, debrief and map code is now lazy; the lazy budget moved from 171 to 195 kB (reason in `scripts/check-bundle-budget.mjs`).
 
 **Not verified.** Component and app tests use jsdom with mocked API calls. No Playwright test or real two-phone run was performed by the queue. Browser layout, screen-reader and device behavior remain unverified.
 
@@ -51,9 +51,10 @@ This queue built the Full Thrust play screen with a phase tab, Play Map, Ships a
 
 - `style.css` still holds the dead `.battle-over` rules.
 - The helm sheet closes on browser back through its own history entry rather than a hash sheet; `lib/screen.ts` has no `helm` sheet.
-- The old workspace in `main.tsx` is now FleetSetup only; Phase 3 replaces it.
 - Play again start positions come from this device's record of turn 1 and are unknown on a device that joined later.
-- Spec 78's lazy bundle is 186.7 kB gzip against the 164 kB budget; its owner must decide whether to move the budget or trim further.
+- Edit Stats (profile editing on turn 1 before any order is locked) was missing from the first Ships screen; it is restored there, with the locked note, after the Phase 3 rebase caught it.
+- The remainder of the old workspace in `main.tsx` is reachable only in public display during setup and is dead code for Phase 3/5 cleanup.
+- Ground e2e (52 tests) and `scripts/two-player-smoke.py` pass against the rebased tree; the touch-target spec gained a Fire tab check and a helm sheet check.
 - Spec 60's closing rerun reported a TypeScript failure in `lib/debriefModel.test.ts` from an incomplete `FiringResult` fixture, after its focused run had passed; the report attributes it to an unowned file.
 - Spec 71 scoped its no-winner test to the server message and side summaries because the required rulebook note itself says “who won.”
 

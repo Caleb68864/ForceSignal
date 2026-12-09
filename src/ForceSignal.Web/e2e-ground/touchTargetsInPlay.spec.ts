@@ -49,7 +49,9 @@ for (const [width, height, device] of [[390, 844, 'phone'], [844, 390, 'phone he
         }
       }, JSON.stringify({ matchId: guest.matchId, participantId: guest.participantId, participantToken: guest.participantToken, joinCode: guest.joinCode }));
       await red.goto('/');
+      // Locking with ships unplotted asks first; the test accepts so every ship holds course.
       for (const device of [page, red]) {
+        device.on('dialog', (dialog) => void dialog.accept());
         await device.getByRole('button', { name: /^Lock Fleet Orders/ }).click();
       }
       // Reveal and movement resolve on their own; whoever fires first sees the console.

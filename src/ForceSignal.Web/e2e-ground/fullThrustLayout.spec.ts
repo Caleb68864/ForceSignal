@@ -6,9 +6,9 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 test('a compact ship card does not stretch to the expanded card beside it (playtest M5)', async ({ page, request }) => {
   await openSeededMatch(page, request);
+  await page.getByRole('button', { name: 'Ships', exact: true }).click();
   const cards = page.locator('article.ship-card');
   await expect(cards.first()).toBeVisible();
-  await page.getByRole('button', { name: 'Ships', exact: true }).click().catch(() => undefined);
 
   const compact = page.locator('article.ship-card.compact').first();
   await expect(compact).toBeVisible();

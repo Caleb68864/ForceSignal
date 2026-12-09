@@ -25,9 +25,9 @@ export function PlayScreen(props: PlayScreenProps): JSX.Element {
     case 'phase':
       panel = <>{phaseTabKind(props.snapshot.phase) === 'fire' ? <FireScreen {...props.fire} /> : props.checklist}<OrdersScreen {...props.orders} /></>;
       break;
-    case 'map': panel = <div className="play-panel play-map-panel">{props.map}</div>; break;
+    case 'map': panel = <div className="play-panel play-map-panel"><h2 className="visually-hidden">Play map</h2>{props.map}</div>; break;
     case 'ships': panel = <ShipsScreen {...props.ships} />; break;
-    case 'log': panel = props.log; break;
+    case 'log': panel = <div className="play-panel play-log-panel"><h2 className="visually-hidden">Battle log</h2>{props.log}</div>; break;
   }
 
   return <div className="play-screen" data-tab={tab}>

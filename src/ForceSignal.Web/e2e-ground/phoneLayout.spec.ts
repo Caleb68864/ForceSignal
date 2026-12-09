@@ -75,6 +75,7 @@ test('the Join field is within the first viewport at 390x844 for both ground eng
 
 test('a Full Thrust ship card lays its readouts out three across', async ({ page, request }) => {
   await openSeededMatch(page, request);
+  await page.getByRole('button', { name: 'Ships', exact: true }).click();
   const readouts = page.locator('article.ship-card .ship-readouts').first().locator(':scope > div');
   await expect(readouts.first()).toBeVisible();
   const tops = await readouts.evaluateAll((cells) => cells.slice(0, 3).map((cell) => Math.round(cell.getBoundingClientRect().top)));

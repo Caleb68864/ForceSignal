@@ -5,3 +5,5 @@
 .ship-profile summary { color: var(--amber); cursor: pointer; }
 .ship-profile p { margin: .5rem 0; }
 .ship-profile ul { margin: 0; padding-left: 1.25rem; }
+
+.ship-profile > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
