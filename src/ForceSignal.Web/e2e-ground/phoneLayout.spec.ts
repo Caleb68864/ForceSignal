@@ -2,7 +2,7 @@
 // (playtest M10).
 import { expect, test, type Page } from '@playwright/test';
 import { openSeededMatch } from './fullThrustSeed.ts';
-import { openEngine } from './openEngine.ts';
+import { openEngine, setUpDirtside, setUpStarGrunt } from './openEngine.ts';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -12,52 +12,26 @@ async function top(page: Page, label: string | RegExp) {
 }
 
 test('StarGrunt puts the activated unit above the roster', async ({ page }) => {
-  await openEngine(page, 'StarGrunt II');
-  const setup = page.getByLabel('StarGrunt setup');
-  await setup.getByLabel('Lowest Leadership Value').fill('1');
-  await setup.getByLabel('Highest Leadership Value').fill('3');
-  await setup.getByRole('button', { name: 'Start Game' }).click();
-  const add = page.getByLabel('Add a unit');
-  for (const [name, side] of [['Alpha Squad', 'blue'], ['Bravo Squad', 'red']]) {
-    await add.getByLabel('Name').fill(name);
-    await add.getByLabel('Side').fill(side);
-    await add.getByLabel('Quality').selectOption({ label: 'D8' });
-    await add.getByLabel('Leadership').selectOption({ label: '2' });
-    await add.getByLabel('Figures').fill('4');
-    await add.getByLabel('Armour').selectOption({ label: 'D8' });
-    await add.getByLabel('Impact').selectOption({ label: 'D8' });
-    await add.getByRole('button', { name: 'Add Squad' }).click();
-    await expect(page.getByText(`${name} joined ${side}.`)).toBeVisible();
-  }
+  await setUpStarGrunt(page);
   await page.getByRole('button', { name: 'Begin Turn', exact: true }).click();
   await page.getByRole('button', { name: 'blue goes first', exact: true }).click();
   await page.getByRole('button', { name: 'Activate Alpha Squad' }).click();
   await expect(page.getByLabel('Alpha Squad activation')).toBeVisible();
 
   expect(await top(page, 'Alpha Squad activation')).toBeLessThan(await top(page, 'Activate Bravo Squad'));
+  // Only the chosen action form is mounted (Phase 5), so pick Fire to compare it too.
+  await page.getByLabel('Alpha Squad activation').getByRole('button', { name: 'Fire', exact: true }).click();
   expect(await top(page, 'Alpha Squad fire')).toBeLessThan(await top(page, 'Activate Bravo Squad'));
 });
 
 test('Dirtside puts the activated platoon above the platoon list', async ({ page }) => {
-  await openEngine(page, 'Dirtside II');
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  const add = page.getByLabel('Add platoon');
-  for (const [name, side] of [['Anvil', 'blue'], ['Hammer', 'red']]) {
-    await add.getByLabel('Name', { exact: true }).fill(name);
-    await add.getByLabel('Side').fill(side);
-    await add.getByRole('spinbutton', { name: 'Signature', exact: true }).fill('3');
-    await add.getByRole('spinbutton', { name: 'Armour', exact: true }).fill('3');
-    await add.getByRole('spinbutton', { name: 'Movement', exact: true }).fill('12');
-    await add.getByRole('button', { name: 'Add Platoon' }).click();
-    await expect(page.getByLabel('Platoons').getByText(name).first()).toBeVisible();
-  }
+  await setUpDirtside(page);
   await page.getByRole('button', { name: 'Begin Turn', exact: true }).click();
   await page.getByRole('button', { name: 'blue Goes First', exact: true }).click();
   await page.getByRole('button', { name: 'Activate Anvil' }).click();
-  await expect(page.getByLabel('Activation', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Anvil activation')).toBeVisible();
 
-  expect(await top(page, 'Activation')).toBeLessThan(await top(page, 'Platoons'));
+  expect(await top(page, 'Anvil activation')).toBeLessThan(await top(page, 'Platoons'));
 });
 
 test('the Join field is within the first viewport at 390x844 for both ground engines', async ({ page }) => {
@@ -119,25 +93,29 @@ test.describe('a phone held sideways (playtest m18)', () => {
 });
 
 test('the ground screens read in sentences, left-aligned, not centred amber capitals (playtest m19)', async ({ page }) => {
-  await openEngine(page, 'Dirtside II');
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  const line = page.getByText(/^Chit pot:/);
+  await setUpDirtside(page, { platoons: false });
+  // The chit pot's state line on the setup board (Phase 5 moved it from the page to a card).
+  const line = page.getByLabel('Chit pot', { exact: true }).locator('.ground-card-state');
   await expect(line).toBeVisible();
 
   const style = await line.evaluate((element) => {
     const computed = getComputedStyle(element);
     return { transform: computed.textTransform, align: computed.textAlign };
   });
-  expect(style).toEqual({ transform: 'none', align: 'left' });
+  expect(style.transform).toBe('none');
+  // 'start' is left in a left-to-right page; the card text inherits it.
+  expect(['left', 'start']).toContain(style.align);
 });
 
 test('a reload of a ground game comes back where the player was scrolled to (playtest p3)', async ({ page }) => {
-  await openEngine(page, 'Dirtside II');
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Start Game' }).click();
-  await expect(page.getByLabel('Add platoon')).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 1500));
+  await setUpDirtside(page);
+  await page.getByRole('button', { name: 'Begin Turn', exact: true }).click();
+  await page.getByRole('button', { name: 'blue Goes First', exact: true }).click();
+  await page.getByRole('button', { name: 'Activate Anvil' }).click();
+  await expect(page.getByLabel('Anvil activation')).toBeVisible();
+  // The play page is shorter than the old setup page was: scroll to the foot of whatever is there.
+  const reach = await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return Math.round(window.scrollY); });
+  expect(reach).toBeGreaterThan(200);
   await page.waitForTimeout(300);
 
   // The game is read from the server after the page loads, so the browser's own restoration runs
@@ -147,14 +125,13 @@ test('a reload of a ground game comes back where the player was scrolled to (pla
     await route.continue();
   });
   await page.reload();
-  await expect(page.getByLabel('Add platoon')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 5_000 }).toBeGreaterThan(1300);
+  await expect(page.getByLabel('Anvil activation')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 5_000 }).toBeGreaterThan(reach * 0.8);
 });
 
 test('a ground panel\'s rules reminder waits behind a "?" (playtest m19 follow-up)', async ({ page }) => {
-  await openEngine(page, 'Dirtside II');
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Start Game' }).click();
+  await setUpDirtside(page, { platoons: false });
+  await page.getByRole('button', { name: 'Edit Forces' }).click();
   const reminder = page.getByText(/Every number here comes off your own record card/);
   await expect(page.getByLabel('Add platoon')).toBeVisible();
   await expect(reminder).toBeHidden();

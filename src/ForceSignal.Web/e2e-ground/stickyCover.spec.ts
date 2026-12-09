@@ -2,14 +2,13 @@
 // by keyboard focus, or by a test's click (CI: "<section class=next-step> intercepts pointer
 // events" on Add Platoon at phone size, 30 retries running).
 import { expect, test } from '@playwright/test';
-import { openEngine } from './openEngine.ts';
+import { setUpDirtside } from './openEngine.ts';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('a control focused under the sticky line is scrolled clear of it', async ({ page }) => {
-  await openEngine(page, 'Dirtside II');
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Start Game' }).click();
+  await setUpDirtside(page, { platoons: false });
+  await page.getByRole('button', { name: 'Edit Forces' }).click();
   const add = page.getByLabel('Add platoon').getByRole('button', { name: 'Add Platoon' });
   await expect(add).toBeVisible();
 

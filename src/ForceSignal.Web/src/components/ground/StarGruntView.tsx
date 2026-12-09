@@ -34,6 +34,7 @@ import {
   visibleBandRows,
 } from '../../lib/starGruntProfile.ts';
 import type { GameHandle, StarGruntRulesProfile, StarGruntSnapshot, StarGruntUnit } from '../../types.ts';
+import { useScrollRestore } from './useScrollRestore.ts';
 import { GroundLog } from './GroundLog.tsx';
 import { GroundNextStep, primaryWhen } from './GroundNextStep.tsx';
 import { groundNextStep } from '../../lib/groundNextStep.ts';
@@ -388,6 +389,7 @@ export function StarGruntView({ onStatus, menuOpen, onCloseMenu, onHome }: { onS
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [handle]);
   const link = useGroundLive('stargrunt', snapshot ? handle : null, followChange);
+  useScrollRestore('forcesignal.ground-scroll.stargrunt', snapshot !== null);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   useEffect(() => {

@@ -1,7 +1,7 @@
 // The first screens a table sees, at phone and tablet size: nothing pushes the page sideways, every
 // control is big enough to hit with a thumb, and a link inside a sentence reads as part of it.
 import { expect, test, type Page } from '@playwright/test';
-import { openEngine } from './openEngine.ts';
+import { openEngine, setUpDirtside } from './openEngine.ts';
 
 /** Controls shorter or narrower than this are hard to hit on a touch screen. */
 const smallest = 40;
@@ -54,9 +54,8 @@ for (const [width, height, device] of [[390, 844, 'phone'], [820, 1180, 'tablet'
     });
 
     test('a checkbox is a checkbox, not a 40-60 px white square (playtest M4)', async ({ page }) => {
-      await openEngine(page, 'Dirtside II');
-      page.on('dialog', (dialog) => void dialog.accept());
-      await page.getByRole('button', { name: 'Start Game' }).click();
+      await setUpDirtside(page, { platoons: false });
+      await page.getByRole('button', { name: 'Edit Forces' }).click();
       await expect(page.getByLabel('Add platoon')).toBeVisible();
       const boxes = await page.locator('input[type=checkbox]').evaluateAll((elements) => elements
         .map((element) => element.getBoundingClientRect())

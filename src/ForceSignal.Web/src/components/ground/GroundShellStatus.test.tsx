@@ -87,6 +87,8 @@ describe('ground shell status', () => {
     const bar = await screen.findByTestId('next-step');
     expect(bar.classList.contains('action-bar')).toBe(true);
     expect(screen.getByText(/^Next:/, { selector: 'button' })).toBeTruthy();
-    expect(screen.getByText('Reopened Hill 43.', { selector: '.next-step-notice span' }).parentElement?.querySelector('[aria-label="Dismiss message"]')).toBeNull();
+    // Phase 5 changed this on purpose: the notice used to be undismissable, and as a toast above the bar it
+    // sat over the control the player was about to press (seen in the browser), so it now has a dismiss button.
+    expect(screen.getByText('Reopened Hill 43.', { selector: '.next-step-notice span' }).parentElement?.querySelector('[aria-label="Dismiss message"]')).not.toBeNull();
   });
 });

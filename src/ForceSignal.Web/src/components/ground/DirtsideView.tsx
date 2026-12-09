@@ -39,6 +39,7 @@ import { DirtsideAssaultPanel } from './DirtsideAssaultPanel.tsx';
 import { DirtsideElementCards } from './DirtsideElementCards.tsx';
 import { DirtsideFirefightPanel } from './DirtsideFirefightPanel.tsx';
 import { DirtsideNervePanel } from './DirtsideNervePanel.tsx';
+import { useScrollRestore } from './useScrollRestore.ts';
 import { GroundLog } from './GroundLog.tsx';
 import { GroundNextStep, primaryWhen } from './GroundNextStep.tsx';
 import { groundNextStep } from '../../lib/groundNextStep.ts';
@@ -322,6 +323,7 @@ export function DirtsideView({ onStatus, menuOpen, onCloseMenu, onHome }: { onSt
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [game]);
   const link = useGroundLive('dirtside', snapshot ? game : null, followChange);
+  useScrollRestore('forcesignal.ground-scroll.dirtside', snapshot !== null);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   useEffect(() => {
