@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
-import { DamageControl, DamageControlPanel, DamageMeter } from '../ShipCard.tsx';
+import { DamageControl, DamageControlPanel, DamageMeter, ShipEditor } from '../ShipCard.tsx';
 import { focusedFirstShips } from '../../lib/rules.ts';
-import type { DamageState, MatchSnapshot, RepairJob, Ship } from '../../types.ts';
+import type { DamageState, MatchSnapshot, RepairJob, Ship, ShipForm } from '../../types.ts';
 import './ShipsScreen.css';
 
 export type ShipsScreenProps = {
@@ -10,6 +10,8 @@ export type ShipsScreenProps = {
   busy: boolean; damageUndoLabel: string | null; onUndoDamage: () => void;
   onDamage: (ship: Ship, patch: Partial<DamageState>) => void;
   onRepairAll: (ship: Ship) => void; onAttemptRepairs: (ship: Ship, jobs: RepairJob[]) => void;
+  // Ship profiles stay editable on turn 1 until the first order is locked (the host can also reopen setup).
+  profile?: { locked: boolean; editingShipId: string | null; onEdit: (shipId: string | null) => void; onSave: (ship: Ship, form: ShipForm) => void };
 };
 
 export function ShipsScreen(props: ShipsScreenProps): JSX.Element {
@@ -43,7 +45,8 @@ function ShipGroup({ title, ships, snapshot, visibleOwnedShipIds, focusShipId, e
           {ship.fireControlDamage + ship.driveDamage + ship.weaponDamage > 0 ? <span className="danger">Systems degraded</span> : null}
           {ship.effectiveScreens > 0 ? <span>Screens {ship.effectiveScreens}</span> : null}
         </div>
-        <div className="card-actions"><button className={expanded ? 'ghost active' : 'ghost'} type="button" disabled={expanded} onClick={() => props.onFocusShip(ship.id)}>{expanded ? 'Focused' : 'Focus'}</button></div>
+        <div className="card-actions"><button className={expanded ? 'ghost active' : 'ghost'} type="button" disabled={expanded} onClick={() => props.onFocusShip(ship.id)}>{expanded ? 'Focused' : 'Focus'}</button>{own && props.profile && !ship.isDestroyed ? props.profile.locked ? <small>Profile locked: an order has been locked</small> : <button className="ghost" type="button" onClick={() => { props.onFocusShip(ship.id); props.profile?.onEdit(props.profile.editingShipId === ship.id ? null : ship.id); }}>{props.profile.editingShipId === ship.id ? 'Close Editor' : 'Edit Stats'}</button> : null}</div>
+        {own && props.profile && !props.profile.locked && props.profile.editingShipId === ship.id ? <ShipEditor ship={ship} rules={snapshot.rules} onSave={(form) => props.profile?.onSave(ship, form)} onCancel={() => props.profile?.onEdit(null)} /> : null}
         <div className="ship-readouts"><div><span className="label">Velocity</span><strong>{ship.currentVelocity}</strong></div><div><span className="label">Course</span><strong>{ship.currentCourse}</strong></div><div><span className="label">Screens</span><strong>{ship.effectiveScreens}</strong></div><div><span className="label">Pos</span><strong>{ship.positionX.toFixed(0)},{ship.positionY.toFixed(0)}</strong></div></div>
         {expanded && ship.isDestroyed ? <DamageRecord ship={ship} snapshot={snapshot} status={status} /> : null}
         {expanded && !ship.isDestroyed && canEdit ? <>
@@ -84,5 +87,5 @@ function DamageRecord({ ship, snapshot, status }: { ship: Ship; snapshot: MatchS
 
 function Profile({ ship }: { ship: Ship }) {
   const lines = [ship.className ? `Class: ${ship.className}` : null, `Thrust rating: ${ship.thrustRating}`, `Hull: ${ship.hullMax}`, `Armor: ${ship.armorMax}`, `Screens: ${ship.screenRating}`, `Fire control: ${ship.fireControlMax}`, ship.pointDefenseSystems === undefined ? null : `Point defense systems: ${ship.pointDefenseSystems}`, ship.fighterBays === undefined ? null : `Fighter bays: ${ship.fighterBays}`, ship.damageControlParties === undefined ? null : `Damage control parties: ${ship.damageControlParties}`, `Points value: ${ship.pointsValue}`].filter(Boolean);
-  return <details className="ship-profile"><summary>Profile</summary><p>Profiles are locked once play starts.</p><ul>{lines.map((line) => <li key={line}>{line}</li>)}{ship.weapons.map((weapon) => <li key={weapon.id}>{weapon.name}: {weapon.attackDice}D, max range {weapon.maxRange}, arcs {weapon.arcs.join(', ')}</li>)}</ul></details>;
+  return <details className="ship-profile"><summary>Profile</summary><p>Profiles lock when the first order is locked.</p><ul>{lines.map((line) => <li key={line}>{line}</li>)}{ship.weapons.map((weapon) => <li key={weapon.id}>{weapon.name}: {weapon.attackDice}D, max range {weapon.maxRange}, arcs {weapon.arcs.join(', ')}</li>)}</ul></details>;
 }

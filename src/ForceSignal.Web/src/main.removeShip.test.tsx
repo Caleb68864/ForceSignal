@@ -195,7 +195,7 @@ async function openBoard(phase: 'FleetSetup' | 'OrderEntry' = 'FleetSetup') {
     await screen.findByText('Patrol Group', { selector: 'h3' });
     fireEvent.click(screen.getByText('Fleet options', { selector: 'summary' }));
   } else {
-    await screen.findByText('Vigil');
+    await screen.findAllByText('Vigil');
   }
 }
 describe('setup removal and fleet naming', () => {
