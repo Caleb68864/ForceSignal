@@ -24,3 +24,7 @@ vault/
 # Luna spec runner output
 project/specs/state/
 project/specs/logs/
+
+# Luna spec runner output (Phase 4 queue)
+project/specs/p4/state/
+project/specs/p4/logs/

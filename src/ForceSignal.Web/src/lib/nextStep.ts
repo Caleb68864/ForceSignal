@@ -83,7 +83,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
         };
       }
 
-      return { heading, you: 'Your orders are in.', waiting: waitingOn(others.filter((participant) => !participant.ordersComplete), 'to finish plotting'), yourMove: false };
+      return { heading, you: 'Your orders are in. Tap Unlock and change to edit them until the phase turns.', waiting: waitingOn(others.filter((participant) => !participant.ordersComplete), 'to finish plotting'), yourMove: false };
     }
 
     case 'OrdersLocked':
@@ -91,7 +91,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
       const heading = `Reveal · ${turn}`;
       const unrevealed = (participantId: string) => snapshot.orderStatuses.some((status) => status.ownerParticipantId === participantId && status.isCommitted && !status.isRevealed);
       if (unrevealed(meId)) {
-        return { heading, you: 'Everyone has locked. Press Reveal Fleet Orders.', waiting: null, yourMove: true };
+        return { heading, you: 'Everyone has locked. Your orders reveal on their own; if that does not happen, press Reveal Fleet Orders.', waiting: null, yourMove: true };
       }
 
       return { heading, you: 'Your orders are revealed.', waiting: waitingOn(others.filter((participant) => unrevealed(participant.id)), 'to reveal'), yourMove: false };
@@ -101,7 +101,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
       const heading = `Movement · ${turn}`;
       return isHost
         ? { heading, you: 'Every order is revealed. Press Advance Turn to move the ships.', waiting: null, yourMove: true }
-        : { heading, you: 'Every order is revealed.', waiting: `Waiting for ${hostName} to press Advance Turn and move the ships.`, yourMove: false };
+        : { heading, you: 'Every order is revealed.', waiting: `Movement is resolving. If it does not move on, ${hostName} can press Advance Turn.`, yourMove: false };
     }
 
     case 'Firing': {
@@ -134,7 +134,7 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
 
         return {
           heading,
-          you: `Your turn to fire: pick ${armed.length > 0 ? armed.map((ship) => ship.name).join(' or ') : 'a ship'}, open Fire, choose a target and fire. Press Done Firing (or Hold Fire) when that ship is finished.${idle.length > 0 ? ` ${idle.map((ship) => ship.name).join(', ')} ${idle.length === 1 ? 'has' : 'have'} nothing in arc and range on the map.` : ''}`,
+          you: `Your turn to fire: pick ${armed.length > 0 ? armed.map((ship) => ship.name).join(' or ') : 'a ship'}, choose a target and weapon on the Fire tab and press Fire. Press Done Firing (or Hold Fire) when that ship is finished.${idle.length > 0 ? ` ${idle.map((ship) => ship.name).join(', ')} ${idle.length === 1 ? 'has' : 'have'} nothing in arc and range on the map.` : ''}`,
           waiting: null,
           yourMove: true,
         };

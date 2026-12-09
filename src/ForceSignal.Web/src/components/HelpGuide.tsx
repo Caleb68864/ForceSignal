@@ -74,7 +74,7 @@ export const helpSteps: HelpStep[] = [
     title: 'Lock your orders',
     body: [
       'Happy with every ship? Tap Lock Fleet Orders. Your orders are sealed so the other side cannot see them, and the table knows you have finished.',
-      'Changed your mind before everyone has locked? Tap Resume Plotting. The Pre-turn checklist shows anything still missing.',
+      'Changed your mind before everyone has locked? Tap Unlock and change. The Pre-turn checklist shows anything still missing.',
     ],
     images: [{ src: 'help/07-checklist-locked.png', alt: 'The pre-turn checklist with orders locked' }],
   },
@@ -82,8 +82,8 @@ export const helpSteps: HelpStep[] = [
     id: 'move',
     title: 'Reveal and move',
     body: [
-      'Once everyone has locked, each player taps Reveal Fleet Orders.',
-      'When every order is revealed, the host taps Advance Turn and all ships move at once. Look at the map to see where everyone ended up.',
+      'Once everyone has locked, each device reveals its own orders automatically. If one does not, tap Reveal Fleet Orders.',
+      'When the last order is revealed all ships move at once, with no button to press. Look at the map to see where everyone ended up.',
     ],
     images: [{ src: 'help/08-after-movement-map.png', alt: 'The play map after movement, with each ship at its new position' }],
   },
@@ -114,7 +114,7 @@ export const helpSteps: HelpStep[] = [
     id: 'next',
     title: 'Next turn',
     body: [
-      'When everyone has finished firing, the host taps Advance Turn. The top bar moves on to the next turn in Order entry, and you plot again.',
+      'When everyone has finished firing, either player taps Advance Turn. The top bar moves on to the next turn in Order entry, and you plot again.',
       'Damage, ammunition and fighter states carry over from turn to turn.',
     ],
     images: [{ src: 'help/11-next-turn.png', alt: 'The top bar showing order entry for the next turn' }],

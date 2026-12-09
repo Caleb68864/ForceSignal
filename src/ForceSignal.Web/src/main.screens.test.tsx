@@ -250,7 +250,7 @@ describe('app screen and route', () => {
       : {}));
     act(() => hub.notify?.('match-ALPHA', 2, 'phase changed'));
     await waitFor(() => expect(screenName()).toBe('play'));
-    expect(window.location.hash).toBe('#/play');
+    await waitFor(() => expect(window.location.hash).toBe('#/play'));
   });
 
   it('test_05_how_to_play_opens_as_a_sheet_in_the_hash', async () => {

@@ -1,0 +1,5 @@
+.fire-screen { display: grid; gap: 12px; padding: 16px; color: var(--panel); }
+.fire-screen h2, .fire-screen p { margin: 0; }
+.fire-ship-picker { display: grid; gap: 8px; }
+.fire-ship-picker button { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fire-ship-picker small { color: var(--muted); }

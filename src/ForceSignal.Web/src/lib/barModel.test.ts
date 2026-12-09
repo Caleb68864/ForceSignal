@@ -8,6 +8,18 @@ const none: MatchCommands = {
 };
 
 describe('barModel', () => {
+  it('test_01_lock_label_with_a_count', () => {
+    expect(barModel({ ...none, lock: 'primary' }, { phase: 'OrderEntry', ordersComplete: false, plotted: { plotted: 2, total: 3 } }).primary)
+      .toEqual({ id: 'lock', label: 'Lock Fleet Orders (2 of 3 plotted)', blocked: false });
+  });
+  it('test_02_lock_label_without_a_count_is_unchanged', () => {
+    expect(barModel({ ...none, lock: 'primary' }, { phase: 'OrderEntry', ordersComplete: false }).primary?.label).toBe('Lock Fleet Orders');
+    expect(barModel({ ...none, lock: 'primary' }, { phase: 'OrderEntry', ordersComplete: false, plotted: { plotted: 0, total: 0 } }).primary?.label).toBe('Lock Fleet Orders');
+  });
+  it('test_03_resume_is_called_unlock_and_change', () => {
+    expect(barModel({ ...none, lock: 'done' }, { phase: 'OrderEntry', ordersComplete: true }).secondary)
+      .toEqual({ id: 'resume', label: 'Unlock and change', blocked: false });
+  });
   it('test_01_ready_is_primary_when_it_can_be_pressed', () => {
     expect(barModel({ ...none, ready: 'primary' }, { phase: 'FleetSetup', ordersComplete: false })).toEqual({
       primary: { id: 'ready', label: 'Ready', blocked: false }, secondary: null, hint: null, menu: [],
@@ -59,7 +71,7 @@ describe('barModel', () => {
 
   it('test_07_a_locked_player_in_order_entry_can_resume_plotting', () => {
     expect(barModel({ ...none, lock: 'done' }, { phase: 'OrderEntry', ordersComplete: true })).toMatchObject({
-      primary: null, secondary: { id: 'resume', label: 'Resume Plotting', blocked: false },
+      primary: null, secondary: { id: 'resume', label: 'Unlock and change', blocked: false },
     });
   });
 

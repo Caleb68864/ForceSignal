@@ -134,13 +134,13 @@ with sync_playwright() as pw:
     # while the other admiral is still plotting and the declaration therefore means nothing.
     blue.click("button:has-text('Lock Fleet Orders')")
     blue.wait_for_timeout(800)
-    resume = blue.locator("button:has-text('Resume Plotting')")
+    resume = blue.locator("button:has-text('Unlock and change')")
     if resume.count() == 0:
         problems.append("blue declared plotting done and was offered no way to take it back")
     else:
         resume.click()
         blue.wait_for_timeout(800)
-        if blue.locator("button:has-text('Resume Plotting')").count() != 0:
+        if blue.locator("button:has-text('Unlock and change')").count() != 0:
             problems.append("blue took the declaration back and the screen still says it stands")
         print("blue reopened plotting")
 

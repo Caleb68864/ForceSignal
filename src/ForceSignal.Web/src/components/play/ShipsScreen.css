@@ -1,0 +1,9 @@
+.ships-screen { display: grid; gap: 1rem; }
+.ships-group { display: grid; gap: .75rem; }
+.ships-group > h2 { margin: 0; color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; }
+.ship-profile { border-top: 1px solid var(--line); padding-top: .65rem; color: var(--muted); }
+.ship-profile summary { color: var(--amber); cursor: pointer; }
+.ship-profile p { margin: .5rem 0; }
+.ship-profile ul { margin: 0; padding-left: 1.25rem; }
+
+.ship-profile > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

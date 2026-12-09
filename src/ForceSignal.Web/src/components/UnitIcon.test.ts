@@ -129,7 +129,7 @@ describe('unitIconCreditIsTrue', () => {
     // because `import.meta.glob` excludes the file that calls it: this test's own import of
     // `UnitIcon.tsx` cannot be seen from in here, and the first attempt at a control was asserting
     // on something structurally invisible.
-    expect(importersOf('ShipCard')).toEqual(['../main.tsx', './map/PlayMap.tsx', './setup/ShipEditor.tsx']);
+    expect(importersOf('ShipCard')).toEqual(['../main.tsx', './map/PlayMap.tsx', './play/FireScreen.tsx', './play/HelmSheet.tsx', './play/ShipsScreen.tsx', './setup/ShipEditor.tsx']);
   });
 
   it('credits the artists while the artwork is in the tree', () => {

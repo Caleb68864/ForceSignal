@@ -62,6 +62,8 @@ async function open(snapshot: MatchSnapshot, drafts: Record<string, typeof inven
   await import('./main.tsx');
   await waitFor(() => expect(get).toHaveBeenCalledWith(`/api/matches/${testSession.matchId}/snapshot`, testSession.participantToken));
   await waitFor(() => expect(screen.queryByText('Loading match…')).toBeNull());
+  // The play screen is a lazy chunk: let it finish loading so React does not render it after the test ends.
+  await screen.findByRole('navigation', { name: 'Battle views' });
   return async (next: MatchSnapshot) => {
     get.mockResolvedValueOnce(next);
     await act(async () => { hub.notify?.(next.matchId, next.version, 'test'); });
@@ -159,13 +161,18 @@ describe('orders reveal on this device', () => {
     expect(post.mock.calls[0][1]).toMatchObject({ shipId: 'ship-a' });
   });
   it('test_12_the_manual_reveal_button_still_posts_when_pressed', async () => {
+    failReveal = true;
     get.mockResolvedValue(baseSnapshot(1));
     localStorage.setItem(sessionKey, JSON.stringify(testSession));
     localStorage.setItem(draftsKey, JSON.stringify({ 'ship-a': inventedDraft }));
-    post.mockRejectedValueOnce(new Error('Temporary reveal failure.')).mockResolvedValue(baseSnapshot(2, { phase: 'Reveal' }));
+    post.mockImplementation(async (path) => {
+      if (path.endsWith('/orders/reveal') && failReveal) throw new Error('Temporary reveal failure.');
+      return baseSnapshot(2, { phase: 'Reveal' });
+    });
     document.body.innerHTML = '<div id="app"></div>';
     vi.resetModules(); await import('./main.tsx');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Temporary reveal failure.'));
+    failReveal = false;
     fireEvent.click((await screen.findAllByText('Reveal Fleet Orders', { selector: 'button' }))[0]);
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   });

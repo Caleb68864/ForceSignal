@@ -1,0 +1,30 @@
+.helm-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.helm-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.helm-sheet-header h2 { margin: 0; }
+.helm-sheet-header span { color: var(--muted); }
+.helm-sheet-header button { min-height: 44px; }
+.helm-sheet-content { overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
+.helm-sheet .order-form { display: grid; gap: .75rem; }
+.helm-sheet .order-form label { display: grid; gap: .35rem; }
+.helm-sheet .order-form input, .helm-sheet .order-form select,
+.helm-sheet .order-form button, .helm-sheet .turn-chip { min-height: 44px; }
+.helm-sheet .quick-actions, .helm-sheet .turn-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.helm-status { display: flex; gap: 1rem; color: var(--muted); }
+.helm-status .danger { color: var(--red); }

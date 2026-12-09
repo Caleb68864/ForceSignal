@@ -195,7 +195,7 @@ async function openBoard(phase: 'FleetSetup' | 'OrderEntry' = 'FleetSetup') {
     await screen.findByText('Patrol Group', { selector: 'h3' });
     fireEvent.click(screen.getByText('Fleet options', { selector: 'summary' }));
   } else {
-    await screen.findByText('Vigil');
+    await screen.findAllByText('Vigil');
   }
 }
 describe('setup removal and fleet naming', () => {
@@ -207,6 +207,7 @@ describe('setup removal and fleet naming', () => {
     expect(screen.queryByLabelText('Remove Enemy')).toBeNull();
     unmountApps();
     await openBoard('OrderEntry');
+    fireEvent.click(await screen.findByText('Ships', { selector: 'button' }));
     expect(screen.queryByText('Remove', { selector: 'button' })).toBeNull();
   });
   it('test_03_remove_asks_first_and_a_no_posts_nothing', async () => {

@@ -18,7 +18,8 @@ const budget = {
   entryKb: 147,
   // 164 (was 160) for the Phase 2 shell: Home, New game, Join and the game menu are lazy chunks (about 3 kB gzip) so the entry stays under 147.
   // 171 (was 164) for the Phase 3 setup board: SetupScreen, the board, the numbers, table, fleet and ship editor sheets are lazy chunks (about 6.3 kB gzip); the entry went down.
-  lazyKb: 171,
+  // 195 (was 171) for the Phase 4 play screens: the play, orders, fire, ships and debrief screens and the map are lazy chunks (about 23 kB gzip more); the entry went down from 146.6 to 131.2.
+  lazyKb: 195,
 };
 
 const dist = new URL('../dist/', import.meta.url).pathname;

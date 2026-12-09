@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MatchSnapshot, Ship } from '../../types.ts';
+import { ShipsScreen, type ShipsScreenProps } from './ShipsScreen.tsx';
+
+// All ship and snapshot numbers here are invented test values, not game rules.
+function ship(id: string, name: string, overrides: Partial<Ship> = {}): Ship {
+  return { id, fleetId: `fleet-${id}`, name, className: 'Test hull', thrustRating: 3, currentVelocity: 4, currentCourse: 2, positionX: 8, positionY: 9, hullMax: 6, hullDamage: 0, armorMax: 2, armorDamage: 0, fireControlMax: 2, fireControlDamage: 0, pointDefenseSystems: 1, fighterBays: 2, fighterBayDamage: 0, damageControlParties: 1, driveDamage: 0, weaponDamage: 0, screenRating: 1, screenDamage: 0, weapons: [{ id: `weapon-${id}`, name: 'Test beam', attackDice: 2, maxRange: 8, arcs: ['Fore'], ammoMax: 0, ammoUsed: 0, reloadTurns: 0, kind: 'Beam' }], isDestroyed: false, iconKey: 'cruiser', fighterEnduranceMax: 0, fighterEnduranceUsed: 0, fighterMaxRange: 0, fighterStatus: 'Docked', pointsValue: 12, effectiveScreens: 1, workingFireControl: 2, fighterReach: 0, repairableSystems: [], ...overrides };
+}
+function snapshot(ships: Ship[], phase = 'Firing'): MatchSnapshot {
+  return { matchId: 'invented-match', turnNumber: 2, phase, ships, orderStatuses: [], movementResults: [], firingResults: [], version: 1, rules: null } as unknown as MatchSnapshot;
+}
+function setup(ships = [ship('own', 'Own'), ship('enemy', 'Enemy')], overrides: Partial<ShipsScreenProps> = {}) {
+  const props: ShipsScreenProps = { snapshot: snapshot(ships), meId: 'player', ownedShipIds: new Set(['own']), visibleOwnedShipIds: new Set(['own']), focusShipId: 'own', onFocusShip: vi.fn(), busy: false, damageUndoLabel: 'Firecon Hit', onUndoDamage: vi.fn(), onDamage: vi.fn(), onRepairAll: vi.fn(), onAttemptRepairs: vi.fn(), ...overrides };
+  return { props, ...render(<ShipsScreen {...props} />) };
+}
+
+afterEach(cleanup);
+
+describe('ShipsScreen', () => {
+  it('test_01_own_ships_come_first_with_headings', () => { setup(); expect(screen.getByText('Your ships')).toBeTruthy(); expect(screen.getByText('Opposing ships')).toBeTruthy(); const groups = [...document.querySelectorAll('.ships-group')]; expect(groups[0]?.textContent).toContain('Own'); expect(groups[1]?.textContent).toContain('Enemy'); });
+  it('test_02_public_mode_shows_every_ship_as_opposing', () => { setup(undefined, { visibleOwnedShipIds: new Set() }); expect(screen.queryByText('Your ships')).toBeNull(); expect(screen.getByText('Opposing ships')).toBeTruthy(); expect(screen.getAllByText('Ship record')).toHaveLength(2); });
+  it('test_03_only_the_focused_card_is_expanded', () => { setup(); expect(document.querySelectorAll('article.ship-card.compact')).toHaveLength(1); expect(document.querySelector('.ship-card:not(.compact) .damage-grid')).toBeTruthy(); });
+  it('test_04_focus_button', () => { const { props } = setup(); fireEvent.click(screen.getByText('Focus', { selector: 'button' })); expect(props.onFocusShip).toHaveBeenCalledWith('enemy'); const focused = screen.getByText('Focused', { selector: 'button' }) as HTMLButtonElement; expect(focused.disabled).toBe(true); });
+  it('test_05_card_markup_the_e2e_relies_on', () => { setup(); const compact = document.querySelector('article.ship-card.compact'); expect(compact?.querySelector('.ship-alerts span')).toBeTruthy(); expect(compact?.querySelector('.card-actions button')).toBeTruthy(); expect(compact?.querySelector('.ship-readouts')).toBeTruthy(); expect(compact?.querySelector('footer')).toBeTruthy(); });
+  it('test_06_damage_buttons_call_onDamage', () => { const { props } = setup([ship('own', 'Own')]); fireEvent.click(screen.getByText('Firecon Hit')); expect(props.onDamage).toHaveBeenCalledWith(expect.objectContaining({ id: 'own' }), { fireControlDamage: 1 }); fireEvent.click(screen.getByLabelText('Add Hull damage')); expect(props.onDamage).toHaveBeenCalledWith(expect.objectContaining({ id: 'own' }), { hullDamage: 1 }); });
+  it('test_07_destroy_asks_first', () => { const { props } = setup([ship('own', 'Own')]); const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true); fireEvent.click(screen.getByText('Destroy')); expect(props.onDamage).not.toHaveBeenCalled(); fireEvent.click(screen.getByText('Destroy')); expect(confirm).toHaveBeenCalled(); expect(props.onDamage).toHaveBeenCalledWith(expect.objectContaining({ id: 'own' }), { hullDamage: 6 }); confirm.mockRestore(); });
+  it('test_08_undo_damage_follows_the_undo_label', () => { const noLabel = setup([ship('own', 'Own')], { damageUndoLabel: null }); expect((screen.getByText('Undo Damage') as HTMLButtonElement).disabled).toBe(true); noLabel.unmount(); const { props } = setup([ship('own', 'Own')]); const undo = screen.getByText('Undo Damage') as HTMLButtonElement; expect(undo.disabled).toBe(false); expect(undo.title).toBe('Firecon Hit'); fireEvent.click(undo); expect(props.onUndoDamage).toHaveBeenCalled(); });
+  it('test_09_repair_is_offered_between_turns_only', () => { const between = [ship('own', 'Own')]; const view = setup(between, { snapshot: snapshot(between, 'OrderEntry') }); expect(screen.getByText('Repair')).toBeTruthy(); expect(screen.getByText('Damage control parties')).toBeTruthy(); view.unmount(); setup(between, { snapshot: snapshot(between, 'Firing') }); expect(screen.queryByText('Repair')).toBeNull(); expect(screen.queryByText('Damage control parties')).toBeNull(); });
+  it('test_10_opposing_ship_gets_a_read_only_report', () => { setup([ship('enemy', 'Enemy')], { ownedShipIds: new Set(), visibleOwnedShipIds: new Set(), focusShipId: 'enemy', snapshot: snapshot([ship('enemy', 'Enemy')], 'OrderEntry') }); expect(screen.getByText('Damage report')).toBeTruthy(); expect(document.querySelectorAll('.damage-meter').length).toBeGreaterThan(0); expect(document.querySelector('.damage-grid[aria-label="Enemy damage controls"]')).toBeNull(); expect(screen.getByText('Opponent order remains hidden until reveal.')).toBeTruthy(); });
+  it('test_11_profile_is_read_only_and_leaves_out_what_is_missing', () => { setup([ship('own', 'Own', { pointDefenseSystems: undefined })]); const profile = document.querySelector('.ship-profile') as HTMLElement; expect(profile.textContent).toContain('Test beam'); expect(profile.querySelector('input,button')).toBeNull(); expect(profile.textContent).not.toContain('Point defense systems'); });
+  it('test_12_a_destroyed_ship_shows_only_its_damage_record', () => { setup([ship('own', 'Own', { isDestroyed: true })]); expect(screen.getByText('Damage report')).toBeTruthy(); expect(document.querySelector('.damage-grid[aria-label="Own damage controls"]')).toBeNull(); expect(screen.queryByText('Firecon Hit')).toBeNull(); expect(document.querySelector('.ship-profile')).toBeNull(); });
+});

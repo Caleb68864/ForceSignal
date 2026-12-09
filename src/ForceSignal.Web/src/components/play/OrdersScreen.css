@@ -1,0 +1,16 @@
+.orders-screen { display: grid; gap: 12px; color: var(--text, inherit); }
+.orders-heading { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .82rem; }
+.order-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.order-row { width: 100%; min-height: 56px; display: grid; grid-template-columns: minmax(90px, 1fr) minmax(80px, 1fr) auto; align-items: center; gap: 8px; text-align: left; }
+.order-row-identity { display: grid; }
+.order-row-identity small { color: var(--muted); }
+.order-row-summary { font-size: .9rem; }
+.order-state { color: var(--muted); font-size: .76rem; }
+.order-state.plotted, .order-state.revealed { color: var(--green); }
+.order-state.changed, .order-state.warn { color: var(--amber); }
+.order-state.locked { color: var(--line-hot); }
+.orders-all > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.orders-waiting { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.orders-waiting p { margin: 0; }
+.orders-waiting p + p { margin-top: 6px; color: var(--muted); }
+.orders-movement-results { list-style: none; margin: 0; padding: 0; }
