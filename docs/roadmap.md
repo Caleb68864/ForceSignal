@@ -76,7 +76,7 @@ This queue added the setup boards, saved numbers, per-phone side choice, activat
 
 | WP | What | Spec | Status | Notes |
 |---|---|---:|---|---|
-| 5.1 | Ground setup boards | 88, 90, 91 | partial | Spec 88 is partial because project-wide TypeScript checking blocked its required test run; specs 90 and 91 are complete. |
+| 5.1 | Ground setup boards | 88, 90, 91 | done | Spec 88's earlier partial (a type error from spec 81 in another spec's test fixtures) cleared once 81 landed; its tests pass. |
 | 5.2 | Saved ground numbers | 83, 90, 91 | done | All reports complete; profile storage and both setup views were spot-checked. |
 | 5.3 | Per-phone side preference | 80–82, 87, 94, 95 | done | All reports complete; side helpers and both views were spot-checked. |
 | 5.4 | Ground activation screens and tabs | 89, 92, 93 | done | All reports complete; shared components and both views were spot-checked. |
@@ -84,20 +84,20 @@ This queue added the setup boards, saved numbers, per-phone side choice, activat
 | Phase 2 leftover | Ground game menu | 86, 94, 95 | done | All reports complete; menu component and both views were spot-checked. |
 | Phase 2 leftover | Home joins ground room codes | 84, 96 | done | Both reports complete; resolver and `main.tsx` were spot-checked. |
 
-**Bundle.** `entry 152.5 / 147 kB gzip · lazy 164.3 / 164 kB gzip (24 chunks)` — over both budgets; `check:bundle` failed.
+**Bundle.** `entry 137.3 / 147 kB gzip · lazy 195.3 / 196 kB gzip (34 chunks)` after rebasing onto Phase 4 (the lazy budget moved 195 to 196 for the ground menu and debrief chunks; the ground views stay in the entry).
 
-**Not verified.** Component tests use jsdom with mocked API calls. No Playwright tests, two-phone run, or real-device check was performed.
+**Not verified.** Component tests use jsdom with mocked API calls. The queue ran no Playwright. After it, the owner's agent updated `e2e-ground/*` to the board flow and ran all 52 ground tests plus `two-player-smoke.py` against a real API (green); no real-device run.
 
 **Found and left.**
 
-- Spec 88 remains reported partial: its report says three `GroundStep` fixtures in `GroundFeedbackBar.test.tsx` need `yourMove` and `waiting`, or alignment with the current type. This gate's TypeScript check passed, so that earlier failure did not recur here.
+- Found in the browser and fixed after the queue: the action bar was clipped by Dirtside's `.panel` clip-path on short pages; ground notices were undismissable toasts over the controls (now dismissable and auto-hiding); a reload lost the scroll position because the old long setup form was gone (new `useScrollRestore`).
+- The ground view files hold very long single-line JSX from the Luna runs; worth a formatting pass.
 - Ground sheets are view state, not hash sheets, so the phone's back button leaves the screen rather than closing a ground sheet.
 - The side preference changes words only; the server does not enforce it.
 - Ground undo (D8) was not built.
 - Saved ground numbers are per browser.
-- The production build warns that some chunks exceed 500 kB after minification; the bundle budget check also fails as recorded above.
 
-**Next.** Reconcile spec 88's partial report with the passing final TypeScript check, and bring the entry and lazy bundle under their budgets.
+**Next.** Try lazy-loading the ground views now that scroll restore no longer depends on the page being tall; add a pre-game/menu browser check for two phones.
 
 ## Workflow redesign, Phase 3: the Full Thrust setup board (`luna/2026-12-08-redesign-p3`, 2026-12-08)
 

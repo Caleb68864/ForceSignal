@@ -312,7 +312,7 @@ describe('DirtsideView status line', () => {
   afterEach(cleanup);
 
   function status() {
-    return document.querySelector('.next-step-notice')?.textContent ?? '';
+    return document.querySelector('.next-step-notice span')?.textContent ?? '';
   }
 
   it('says the turn ended rather than repeating an older entry when ending it logs nothing', async () => {

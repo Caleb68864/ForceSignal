@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { openSeededMatch } from './fullThrustSeed.ts';
-import { openEngine, setUpDirtside, setUpStarGrunt } from './openEngine.ts';
+import { setUpDirtside, setUpStarGrunt } from './openEngine.ts';
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
