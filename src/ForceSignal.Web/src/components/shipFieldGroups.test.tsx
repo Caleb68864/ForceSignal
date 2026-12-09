@@ -24,9 +24,13 @@ describe('ship field groups', () => {
   it('test_03_fighter_group_fields_show_only_for_a_fighter_group_form', () => {
     const { rerender } = render(<ShipHullFields form={fighterForm} onChange={unchanged} />);
     expect(screen.getByText('Fighter status')).toBeTruthy();
+    expect(screen.getByText('Endurance used')).toBeTruthy();
     expect(screen.getByText('Endurance max')).toBeTruthy();
+    expect(screen.getByText('Max range')).toBeTruthy();
     rerender(<ShipHullFields form={defaultShipForm} onChange={unchanged} />);
-    expect(screen.queryByText('Fighter status')).toBeNull();
+    for (const label of ['Fighter status', 'Endurance used', 'Endurance max', 'Max range']) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
   });
 
   it('test_04_the_weapon_group_adds_and_removes_a_mount', () => {
@@ -64,8 +68,21 @@ describe('ship field groups', () => {
   it('test_08_shipFormFromShip_maps_the_ship_and_defaults_one_blank_mount_when_it_has_none', () => {
     const ship = makeShip({ weapons: [], currentVelocity: 7 });
     const form = shipFormFromShip(ship);
-    expect(form).toMatchObject({ name: ship.name, className: ship.className, currentVelocity: 7, fleetName: '', faction: '', fleetColor: '#47f1ff' });
+    expect(form).toMatchObject({
+      fleetName: '', faction: '', fleetColor: '#47f1ff', name: ship.name,
+      className: ship.className, iconKey: ship.iconKey, thrustRating: ship.thrustRating,
+      currentVelocity: ship.currentVelocity, currentCourse: ship.currentCourse,
+      positionX: ship.positionX, positionY: ship.positionY, hullMax: ship.hullMax,
+      armorMax: ship.armorMax, screenRating: ship.screenRating,
+      fireControlMax: ship.fireControlMax, pointDefenseSystems: ship.pointDefenseSystems ?? 0,
+      fighterBays: ship.fighterBays ?? 0, damageControlParties: ship.damageControlParties ?? 0,
+      fighterEnduranceMax: ship.fighterEnduranceMax,
+      fighterEnduranceUsed: ship.fighterEnduranceUsed, fighterMaxRange: ship.fighterMaxRange,
+      fighterStatus: ship.fighterStatus, homeCarrierShipId: '', pointsValue: ship.pointsValue,
+    });
     expect(form.weapons).toHaveLength(1);
+    // This is the existing unfilled mount shape, not a player-entered weapon profile.
+    expect(form.weapons[0]).toMatchObject({ name: 'Unnamed Mount', attackDice: 1, maxRange: 1, arcs: ['Fore'], ammoMax: 0, ammoUsed: 0, reloadTurns: 0 });
     expect(captureShipState(ship)).not.toEqual(captureShipState({ ...ship, currentVelocity: 8 }));
   });
 });

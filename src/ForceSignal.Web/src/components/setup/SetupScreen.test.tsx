@@ -20,7 +20,7 @@ function setup(path: string[] = ['setup'], options: { snapshot?: ReturnType<type
 describe('SetupScreen', () => {
   afterEach(cleanup);
   it('test_01_the_board_shows_four_cards_with_no_sheet_at_the_setup_root', () => {
-    setup(); expect(screen.getByTestId('setup-screen')).toBeTruthy(); expect(screen.getByRole('region', { name: 'Setup board' }).querySelectorAll('article')).toHaveLength(4); expect(screen.queryByRole('heading', { name: 'Rules numbers' })).toBeTruthy();
+    setup(); expect(screen.getByTestId('setup-screen')).toBeTruthy(); expect(screen.getByRole('region', { name: 'Setup board' }).querySelectorAll('article')).toHaveLength(4); expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('test_02_a_board_open_button_asks_the_route_for_that_sheet', () => {
     const { openPath } = setup(); fireEvent.click(screen.getByText('Enter numbers', { selector: 'button' })); fireEvent.click(screen.getByText('Edit table and points', { selector: 'button' })); fireEvent.click(screen.getByText('Add ships', { selector: 'button' })); expect(openPath.mock.calls).toEqual([[['numbers']], [['table']], [['fleet']]]);
@@ -29,7 +29,8 @@ describe('SetupScreen', () => {
     setup(['setup', 'numbers']); expect(screen.getByRole('region', { name: 'Setup board' })).toBeTruthy(); expect(await screen.findByRole('dialog', { name: 'Rules numbers' })).toBeTruthy();
   });
   it('test_04_the_table_route_shows_the_table_sheet_with_the_snapshot_values', async () => {
-    setup(['setup', 'table']); expect(await screen.findByRole('dialog', { name: 'Table and points' })).toBeTruthy(); expect(screen.getByLabelText('Width')).toHaveProperty('value', '30'); expect(screen.getByLabelText('Depth')).toHaveProperty('value', '20');
+    const snapshot = makeSnapshot({ pointsLimit: 55, ships: [makeShip({ pointsValue: 17 })], fleets: [makeFleet()] });
+    setup(['setup', 'table'], { snapshot }); expect(await screen.findByRole('dialog', { name: 'Table and points' })).toBeTruthy(); expect(screen.getByLabelText('Width')).toHaveProperty('value', '30'); expect(screen.getByLabelText('Depth')).toHaveProperty('value', '20'); expect(screen.getByLabelText('Limit')).toHaveProperty('value', '55'); expect(screen.getByText('17')).toBeTruthy(); expect(screen.getByText('of 55')).toBeTruthy();
   });
   it('test_05_the_fleet_route_shows_my_ships_only', async () => {
     const mine = makeFleet(); const theirs = makeFleet({ id: 'f2', ownerParticipantId: 'p2', name: 'Other fleet' });
@@ -49,7 +50,7 @@ describe('SetupScreen', () => {
   it('test_12_menu_and_help_paths_show_the_board_alone', () => {
     const { rerender } = render(<SetupScreen snapshot={makeSnapshot()} meId="p1" path={['setup', 'menu']} seed={defaultShipForm} library={[]} actions={setupActions()} openPath={() => undefined} up={() => undefined} closeSheet={() => undefined} />);
     expect(screen.getByRole('region', { name: 'Setup board' })).toBeTruthy(); expect(screen.queryByRole('dialog')).toBeNull();
-    rerender(<SetupScreen snapshot={makeSnapshot()} meId="p1" path={['setup', 'help']} seed={defaultShipForm} library={[]} actions={setupActions()} openPath={() => undefined} up={() => undefined} closeSheet={() => undefined} />); expect(screen.getByRole('region', { name: 'Setup board' })).toBeTruthy();
+    rerender(<SetupScreen snapshot={makeSnapshot()} meId="p1" path={['setup', 'help']} seed={defaultShipForm} library={[]} actions={setupActions()} openPath={() => undefined} up={() => undefined} closeSheet={() => undefined} />); expect(screen.getByRole('region', { name: 'Setup board' })).toBeTruthy(); expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

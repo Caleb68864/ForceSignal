@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TablePointsSheet } from './TablePointsSheet.tsx';
 
+// These table sizes and points are invented test values, not suggested game defaults.
 describe('TablePointsSheet', () => {
   afterEach(() => cleanup());
 
@@ -14,6 +15,7 @@ describe('TablePointsSheet', () => {
     fireEvent.change(screen.getByLabelText('Depth'), { target: { value: '35' } });
     fireEvent.click(screen.getByRole('button', { name: 'Set Table' }));
     fireEvent.change(screen.getByLabelText('Limit'), { target: { value: '500' } });
+    expect(screen.getByText('of 500')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Set Limit' }));
     expect(await screen.findByText('Table saved.')).toBeTruthy();
     expect(await screen.findByText('Points saved.')).toBeTruthy();

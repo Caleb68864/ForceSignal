@@ -76,7 +76,7 @@ test('test_01_two_phones_walk_the_setup_board_from_a_new_room_to_start_battle', 
   try {
     await host.goto('/');
     await host.getByRole('button', { name: 'Start a new game' }).click();
-    await expect(host.getByRole('group', { name: 'Game system' }).getByRole('button', { name: /Full Thrust/ })).toBeVisible();
+    await host.getByRole('group', { name: 'Game system' }).getByRole('button', { name: /Full Thrust/ }).click();
     await host.getByLabel('Display name').fill('Blue Admiral');
     await host.getByRole('button', { name: 'Create Match', exact: true }).click();
     await expect(host.getByRole('region', { name: 'Setup board' })).toBeVisible();
@@ -148,6 +148,8 @@ test('test_01_two_phones_walk_the_setup_board_from_a_new_room_to_start_battle', 
     await barAction(host, 'Start battle').click();
     await expect(host.getByLabel('What to do next').getByText('Order entry', { exact: false })).toBeVisible();
     await expect(guest.getByLabel('What to do next').getByText('Order entry', { exact: false })).toBeVisible();
+    await checkStep(host);
+    await checkStep(guest);
   } finally {
     await hostContext.close();
     await guestContext.close();

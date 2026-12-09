@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import { CourseCompass, DamageControl, DamageControlPanel, DamageMeter, FiringConsole, PreTurnChecklist, ShipEditor } from './components/ShipCard.tsx';
@@ -107,6 +107,13 @@ function App() {
     groundStatus: matchingGroundStatus,
   };
   const screen = screenFor(shell);
+  const previousScreen = useRef(screen);
+  useLayoutEffect(() => {
+    if (previousScreen.current !== screen) {
+      window.history.replaceState(null, '', `#/${screen}`);
+      previousScreen.current = screen;
+    }
+  }, [screen]);
   const openSystem = systemFor(shell);
   const route = useHashRoute(screen);
   const [damageUndo, setDamageUndo] = useState<{ shipId: string; shipName: string; before: DamageState } | null>(null);

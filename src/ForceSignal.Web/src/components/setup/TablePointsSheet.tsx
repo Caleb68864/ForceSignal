@@ -58,7 +58,7 @@ export function TablePointsSheet(props: { width: number; depth: number; pointsLi
         <form onSubmit={savePoints}>
           <div className="table-fields">
             <label>Limit<input type="number" min="0" max="99999" disabled={!props.isHost} value={limit} onChange={(event) => setLimit(wholeNumberFrom(event.target.value, 0, 0, 99999))} /></label>
-            <div className="points-readout"><strong>{props.myPoints}</strong><small>{props.pointsLimit > 0 ? `of ${props.pointsLimit}` : 'no limit'}</small></div>
+            <div className="points-readout"><strong>{props.myPoints}</strong><small>{limit > 0 ? `of ${limit}` : 'no limit'}</small></div>
           </div>
           {props.isHost ? <button type="submit" disabled={pointsPending}>Set Limit</button> : null}
         </form>

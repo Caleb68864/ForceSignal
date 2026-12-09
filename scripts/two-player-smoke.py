@@ -60,16 +60,17 @@ def add_ship(page, name, x, y, course):
     page.get_by_role("button", name="Add ships").click()
     page.get_by_role("button", name="Add ship", exact=True).click()
     page.get_by_role("textbox", name="Ship name").fill(name)
-    page.get_by_role("spinbutton", name="Position X").fill(str(x))
-    page.get_by_role("spinbutton", name="Position Y").fill(str(y))
-    page.get_by_role("spinbutton", name="Course", exact=True).fill(str(course))
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("button", name="Next", exact=True).click()
     # A reach that crosses the 8 units between the two ships, so each has the other in its fore arc
     # and range on the map. The new-ship form's mount reaches 1; with that, neither ship could shoot,
     # and the host's end-firing warning rightly names nobody (a ship with nothing to shoot at loses
     # nothing by being skipped) - which is not the warning this script is here to check.
     page.get_by_role("spinbutton", name="Range", exact=True).first.fill("24")
-    for _ in range(3):
-        page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("spinbutton", name="Position X").fill(str(x))
+    page.get_by_role("spinbutton", name="Position Y").fill(str(y))
+    page.get_by_role("spinbutton", name="Course", exact=True).fill(str(course))
     page.get_by_role("button", name="Save ship", exact=True).click()
     page.wait_for_timeout(700)
     if page.get_by_role("button", name="Back to your force").count():

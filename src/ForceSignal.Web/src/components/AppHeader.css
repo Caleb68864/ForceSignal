@@ -72,6 +72,7 @@
 
 @media (max-width: 520px) {
   .app-header .link-state {
+    display: block;
     width: 12px;
     height: 12px;
     padding: 0;
