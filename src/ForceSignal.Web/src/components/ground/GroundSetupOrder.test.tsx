@@ -25,23 +25,21 @@ function setup(View: typeof StarGruntView | typeof DirtsideView) {
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
 
 describe('ground setup order', () => {
-  it('test_01_stargrunt_the_join_field_precedes_the_first_numbers_input_in_dom_order', () => {
-    const { container } = setup(StarGruntView);
-    const join = screen.getByLabelText('Game code');
-    const firstNumber = container.querySelector('details.new-game input');
-    expect(firstNumber).toBeTruthy();
-    expect(join.compareDocumentPosition(firstNumber as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-  it('test_02_stargrunt_the_new_game_details_is_open_when_the_code_field_is_empty', () => expect(setup(StarGruntView).details.open).toBe(true));
-  it('test_03_stargrunt_typing_a_code_closes_the_details_and_clearing_it_reopens_them', () => {
-    const { details, code } = setup(StarGruntView); fireEvent.change(code, { target: { value: 'abc' } }); expect(details.open).toBe(false); fireEvent.change(code, { target: { value: '' } }); expect(details.open).toBe(true);
-  });
-  it('test_04_stargrunt_start_game_and_the_numbers_still_work_inside_the_details', () => {
+  it('test_01_stargrunt_the_join_field_precedes_the_game_name_in_dom_order', () => {
     setup(StarGruntView);
-    // Invented test value: this only proves the form passes the entered number through.
-    fireEvent.change(screen.getByLabelText('Lowest Leadership Value'), { target: { value: '2' } });
+    const join = screen.getByLabelText('Game code');
+    const gameName = screen.getByLabelText('Game name');
+    expect(join.compareDocumentPosition(gameName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('test_02_stargrunt_new_game_screen_has_no_numbers_details', () => { const { container } = setup(StarGruntView); expect(container.querySelector('details.new-game')).toBeNull(); expect(screen.queryByText('Numbers for a new game')).toBeNull(); });
+  it('test_03_stargrunt_join_code_entry_leaves_name_only_setup_available', () => {
+    const { code } = setup(StarGruntView); fireEvent.change(code, { target: { value: 'abc' } }); expect(screen.getByLabelText('Game name')).toBeTruthy(); expect(screen.getByRole('button', { name: 'Start Game' })).toBeTruthy();
+  });
+  it('test_04_stargrunt_start_game_sends_only_the_name_without_saved_numbers', () => {
+    setup(StarGruntView);
+    fireEvent.change(screen.getByLabelText('Game name'), { target: { value: 'Hill 43' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
-    expect(starCreate).toHaveBeenCalledWith('Hill 43', expect.objectContaining({ lowestLeadershipValue: 2 }));
+    expect(starCreate).toHaveBeenCalledWith('Hill 43');
   });
   it('test_05_stargrunt_join_game_still_calls_join_with_the_parsed_code', () => {
     const onJoin = vi.fn(); render(<GroundJoin busy={false} onJoin={onJoin} />); fireEvent.change(screen.getByLabelText('Game code'), { target: { value: `${game.gameId}:${game.token}` } }); fireEvent.click(screen.getByRole('button', { name: 'Join Game' })); expect(onJoin).toHaveBeenCalledWith(game);
@@ -49,21 +47,10 @@ describe('ground setup order', () => {
   it('test_06_stargrunt_a_reopening_stored_game_hides_the_join_block_as_before', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(game)); render(<StarGruntView />); expect(screen.queryByLabelText('Join a game')).toBeNull();
   });
-  it('test_07_dirtside_the_join_field_precedes_the_first_numbers_input_in_dom_order', () => {
-    const { container } = setup(DirtsideView); const join = screen.getByLabelText('Game code'); const firstNumber = container.querySelector('details.new-game input'); expect(firstNumber).toBeTruthy(); expect(join.compareDocumentPosition(firstNumber as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-  it('test_08_dirtside_the_new_game_details_is_open_when_the_code_field_is_empty', () => expect(setup(DirtsideView).details.open).toBe(true));
-  it('test_09_dirtside_typing_a_code_closes_the_details_and_clearing_it_reopens_them', () => {
-    const { details, code } = setup(DirtsideView); fireEvent.change(code, { target: { value: 'abc' } }); expect(details.open).toBe(false); fireEvent.change(code, { target: { value: '' } }); expect(details.open).toBe(true);
-  });
-  it('test_10_dirtside_start_game_and_the_numbers_still_work_inside_the_details', () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    setup(DirtsideView);
-    // Invented test value: this only proves the form passes the entered number through.
-    fireEvent.change(screen.getByLabelText('Repair reaches'), { target: { value: '17' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
-    expect(dirtCreate).toHaveBeenCalledWith('Dirtside', undefined, expect.objectContaining({ systemsDownRecoveryRoll: 17 }));
-  });
+  it('test_07_dirtside_the_join_field_precedes_the_name_only_start', () => { setup(DirtsideView); const join = screen.getByLabelText('Game code'); const gameName = screen.getByLabelText('Game name'); expect(join.compareDocumentPosition(gameName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); expect(screen.getByRole('button', { name: 'Start Game' })).toBeTruthy(); });
+  it('test_08_dirtside_new_game_has_no_inline_numbers_details', () => { const { container } = setup(DirtsideView); expect(container.querySelector('details.new-game')).toBeNull(); expect(screen.queryByLabelText('Repair reaches')).toBeNull(); });
+  it('test_09_typing_a_code_keeps_name_only_setup_available', () => { const { code } = setup(DirtsideView); fireEvent.change(code, { target: { value: 'abc' } }); expect(screen.getByLabelText('Game name')).toBeTruthy(); expect(screen.getByRole('button', { name: 'Start Game' })).toBeTruthy(); });
+  it('test_10_dirtside_start_game_sends_only_the_name', () => { setup(DirtsideView); fireEvent.click(screen.getByRole('button', { name: 'Start Game' })); expect(dirtCreate).toHaveBeenCalledWith('Dirtside'); });
   it('test_11_dirtside_join_game_still_calls_join_with_the_parsed_code', () => {
     const onJoin = vi.fn(); render(<GroundJoin busy={false} onJoin={onJoin} />); fireEvent.change(screen.getByLabelText('Game code'), { target: { value: `${game.gameId}:${game.token}` } }); fireEvent.click(screen.getByRole('button', { name: 'Join Game' })); expect(onJoin).toHaveBeenCalledWith(game);
   });

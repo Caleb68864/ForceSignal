@@ -70,6 +70,7 @@ import { screenFor } from './lib/screen.ts';
 import { useHashRoute } from './lib/useHashRoute.ts';
 import { readRecentGames, recordRecentGame, forgetRecentGame, type RecentGame } from './lib/recentGames.ts';
 import type { SetupActions } from './components/setup/types.ts';
+import { resolveGroundCode } from './lib/groundJoin.ts';
 
 const HomeScreen = lazy(() => import('./components/HomeScreen.tsx').then((module) => ({ default: module.HomeScreen })));
 const NewGameScreen = lazy(() => import('./components/NewGameScreen.tsx').then((module) => ({ default: module.NewGameScreen })));
@@ -322,6 +323,16 @@ function App() {
     } catch (error) {
       // Keep the room-code guidance for an unknown room, whether lookup or join found it.
       if (error instanceof ApiRequestError && error.status === 404) {
+        // A Full Thrust miss plus two ground lookups costs three of the twenty lookups a minute.
+        const ground = await resolveGroundCode(code, { stargrunt: features.starGrunt, dirtside: features.dirtside });
+        if (ground.kind === 'found') {
+          writeStorage(ground.system === 'stargrunt' ? starGruntGameKey : dirtsideGameKey, ground.handle);
+          setGroundSystem(ground.system);
+          if (route.sheet === 'join') route.closeSheet();
+          setMessage('');
+          return;
+        }
+        if (ground.kind === 'limited' || ground.kind === 'error') throw new Error(ground.message, { cause: error });
         throw new Error(`There is no room ${code || 'with that code'}. Check the room code with the host: it is four words, like PIVOT-VIOLET-SEVEN-INDIGO.`, { cause: error });
       }
       throw error;
@@ -1400,7 +1411,7 @@ function App() {
           />
         </Suspense>
       ) : null}
-      <AppHeader title={titleFor(shell)} system={systemLabel(systemFor(shell)) ?? undefined} onBack={backAction ?? undefined} backLabel={route.sheet ? (screen === 'home' && (route.sheet === 'new' || route.sheet === 'join') ? 'Home' : 'Close') : 'Leave to Home'} roomCode={session ? snapshot?.joinCode ?? session.joinCode : undefined} onRoomChip={session ? () => route.openSheet('menu') : undefined} linkState={session ? connectionState : undefined} onHelp={() => route.openSheet('help')} onMenu={session ? () => route.openSheet('menu') : undefined} menuOpen={route.sheet === 'menu'} publicMode={publicMode} onExitPublic={() => setPublicMode(false)} />
+      <AppHeader title={titleFor(shell)} system={systemLabel(systemFor(shell)) ?? undefined} onBack={backAction ?? undefined} backLabel={route.sheet ? (screen === 'home' && (route.sheet === 'new' || route.sheet === 'join') ? 'Home' : 'Close') : 'Leave to Home'} roomCode={session ? snapshot?.joinCode ?? session.joinCode : (openSystem === 'stargrunt' || openSystem === 'dirtside') && groundStatus ? groundStatus.joinCode ?? undefined : undefined} onRoomChip={session ? () => route.openSheet('menu') : (openSystem === 'stargrunt' || openSystem === 'dirtside') && groundStatus ? () => route.openSheet('menu') : undefined} linkState={session ? connectionState : (openSystem === 'stargrunt' || openSystem === 'dirtside') && groundStatus ? groundStatus.link : undefined} onHelp={() => route.openSheet('help')} onMenu={session ? () => route.openSheet('menu') : (openSystem === 'stargrunt' || openSystem === 'dirtside') && groundStatus ? () => route.openSheet('menu') : undefined} menuOpen={route.sheet === 'menu'} publicMode={publicMode} onExitPublic={() => setPublicMode(false)} />
       {route.sheet === 'menu' && session && !publicMode ? <Suspense fallback={null}><GameMenu roomCode={snapshot?.joinCode ?? session.joinCode} you={`${me?.displayName ?? displayName} · ${me?.role ?? 'Player'}`} rules={formatRulesProfile(snapshot?.rules)} actions={menuActions} onClose={route.closeSheet} footer={<LegalNotice />}>{snapshot?.phase !== 'FleetSetup' ? <div className="menu-table"><h3>Table, rules and points</h3>{tableRulesPoints}</div> : null}</GameMenu></Suspense> : null}
       {groundSystem === null && session && !publicMode ? (
         <ActionBar
@@ -1413,9 +1424,9 @@ function App() {
         />
       ) : null}
 
-      {openSystem === 'stargrunt' ? <StarGruntView onStatus={setGroundStatus} /> : null}
+      {openSystem === 'stargrunt' ? <StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} /> : null}
 
-      {openSystem === 'dirtside' ? <DirtsideView onStatus={setGroundStatus} /> : null}
+      {openSystem === 'dirtside' ? <DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} /> : null}
 
       {!session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">

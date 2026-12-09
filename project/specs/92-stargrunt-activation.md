@@ -57,3 +57,12 @@ Tests 01 to 10 exist and pass; every Verify file passes (changed old tests liste
 ## Not to do
 
 No menu, no side, no debrief, no change to turn 0, no new rules text, no undo.
+
+## Retry notes (second attempt, written after the first attempt came back partial)
+
+The first attempt left these undone; **all of them are required**, and the spec is not complete until the listed Verify files pass:
+
+1. **Roster / Numbers / Log tabs** (behaviour 4) were not built at all. Build them with `GroundTabs`.
+2. **Refusal beside the submit** (behaviour 3) failed `test_06` and `test_07`: the refusal must come from a view-level `refusal` state set in `fail()` and cleared in `say()`, form switches and activation changes, and be passed to the `ActionForm` of the chosen form. Keep the bar notice.
+3. **Retarget the old tests.** Old tests in `StarGruntView.test.tsx` and `GroundFeedbackBar.test.tsx` that look for Fire fields, the assault fields or the unit-action buttons at first render now have to choose the form first (click the `Fire` or `Close assault` choice in the picker, or the default `Actions` for unit buttons), then do exactly what they did before. That is a retarget, not a weakening: keep every assertion; report each changed test with the reason. 17 tests failed at the end of the first attempt for this reason.
+4. The tab content must not break old tests that read the roster: Roster is the default tab, so roster buttons are present at first render.

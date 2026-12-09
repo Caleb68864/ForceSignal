@@ -63,10 +63,11 @@ describe('ground shell status', () => {
   });
   it('test_06_leaving_the_game_reports_null', async () => {
     stored('stargrunt'); api.starRead.mockResolvedValue(starSnapshot());
-    const onStatus = vi.fn(); render(<StarGruntView onStatus={onStatus} />);
+    const onStatus = vi.fn(); render(<StarGruntView onStatus={onStatus} menuOpen />);
     await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
+    await screen.findByText('Leave game on this device');
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    fireEvent.click(screen.getByText('Leave Game', { selector: 'button' }));
+    fireEvent.click(screen.getByText('Leave game on this device', { selector: 'button' }));
     await waitFor(() => expect(onStatus).toHaveBeenLastCalledWith(null));
   });
   it('test_07_unmounting_does_not_report_null', async () => {

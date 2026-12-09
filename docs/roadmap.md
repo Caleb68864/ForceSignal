@@ -61,6 +61,44 @@ This queue built the Full Thrust play screen with a phase tab, Play Map, Ships a
 **Next.** Phase 5 gives the ground games their own play and debrief screens on the same shell.
 
 
+## Workflow redesign, Phase 5: ground games on the same shell (`luna/2026-12-08-redesign-p5`, 2026-12-08)
+
+This queue added the setup boards, saved numbers, per-phone side choice, activation tabs, game menus and debriefs for StarGrunt and Dirtside. It also connected Home's Join to ground room codes; no server or rules changes were made.
+
+**Decisions.**
+
+- **D5 (owner):** Ground four-word room codes already exist. Consequence: Home's Join resolves a ground code across enabled engines.
+- **D7 (owner):** Each phone keeps its own side preference, with no server enforcement. Consequence: the preference changes the action bar's words, and its buttons remain pressable by anyone.
+- **D8 (owner):** Ground undo is deferred. Consequence: no ground undo or S11 is built.
+- Ground games have no victory computation. Consequence: the debrief reports units remaining and the log, and says the rulebook decides.
+
+**Work packages.** Status is based on reports 80–96 and spot checks of each complete report's main source file.
+
+| WP | What | Spec | Status | Notes |
+|---|---|---:|---|---|
+| 5.1 | Ground setup boards | 88, 90, 91 | partial | Spec 88 is partial because project-wide TypeScript checking blocked its required test run; specs 90 and 91 are complete. |
+| 5.2 | Saved ground numbers | 83, 90, 91 | done | All reports complete; profile storage and both setup views were spot-checked. |
+| 5.3 | Per-phone side preference | 80–82, 87, 94, 95 | done | All reports complete; side helpers and both views were spot-checked. |
+| 5.4 | Ground activation screens and tabs | 89, 92, 93 | done | All reports complete; shared components and both views were spot-checked. |
+| 5.5 | Ground debriefs | 85, 94, 95 | done | All reports complete; debrief component and both views were spot-checked. |
+| Phase 2 leftover | Ground game menu | 86, 94, 95 | done | All reports complete; menu component and both views were spot-checked. |
+| Phase 2 leftover | Home joins ground room codes | 84, 96 | done | Both reports complete; resolver and `main.tsx` were spot-checked. |
+
+**Bundle.** `entry 152.5 / 147 kB gzip · lazy 164.3 / 164 kB gzip (24 chunks)` — over both budgets; `check:bundle` failed.
+
+**Not verified.** Component tests use jsdom with mocked API calls. No Playwright tests, two-phone run, or real-device check was performed.
+
+**Found and left.**
+
+- Spec 88 remains reported partial: its report says three `GroundStep` fixtures in `GroundFeedbackBar.test.tsx` need `yourMove` and `waiting`, or alignment with the current type. This gate's TypeScript check passed, so that earlier failure did not recur here.
+- Ground sheets are view state, not hash sheets, so the phone's back button leaves the screen rather than closing a ground sheet.
+- The side preference changes words only; the server does not enforce it.
+- Ground undo (D8) was not built.
+- Saved ground numbers are per browser.
+- The production build warns that some chunks exceed 500 kB after minification; the bundle budget check also fails as recorded above.
+
+**Next.** Reconcile spec 88's partial report with the passing final TypeScript check, and bring the entry and lazy bundle under their budgets.
+
 ## Workflow redesign, Phase 3: the Full Thrust setup board (`luna/2026-12-08-redesign-p3`, 2026-12-08)
 
 This queue built the Full Thrust setup board with four cards and full-screen sheets, a four-step ship editor, Ready and Start battle with the lock line in the action bar, a one-row header, and removed dead CSS. The other phases' bodies are untouched; Phases 4 and 5 replace them.
@@ -127,8 +165,8 @@ This queue implemented Phase 2 of `forcesignal-ux/PROPOSAL.md`: four screens cho
 
 - A recent Full Thrust game is reopened through its room code, so an online seat shows as taken until it drops.
 - The room chip opens the menu; copy and share live there.
-- Ground screens have no game menu in Phase 2.
-- Home's Join is for Full Thrust room codes; a ground room code is joined from that engine's own screen.
+- Ground screens have no game menu in Phase 2. (closed in Phase 5)
+- Home's Join is for Full Thrust room codes; a ground room code is joined from that engine's own screen. (closed in Phase 5)
 - `style.css` still holds the dead `.topbar`, `.side`, and old banner rules.
 
 **Next.** Phase 3 (the Full Thrust setup board) builds on `screenFor`, the route table in `lib/screen.ts` (`sheetsFor`), and the menu's `children` slot.

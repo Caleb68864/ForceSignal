@@ -6,6 +6,7 @@ import { wholeNumberFrom } from '../../lib/format.ts';
 import { chitColourSets, valueScales, wordsFor } from '../../lib/groundVocabulary.ts';
 import type { DirtsideElementState, DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
 import { Explain } from './Explain.tsx';
+import { ActionForm } from './ActivationScreen.tsx';
 
 
 const plainValidity: DirtsideValidityInput = {
@@ -24,12 +25,13 @@ type Run = (action: () => Promise<DirtsideSnapshot>, note?: string) => Promise<v
  * switch on `assault.stage`. Nothing is worked out here: the threat levels and what the chits may
  * count are the players', off their own tables, and which stands come off is the game's.
  */
-export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: {
+export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, refusal }: {
   game: GameHandle;
   snapshot: DirtsideSnapshot;
   activating: DirtsidePlatoonState;
   busy: boolean;
   run: Run;
+  refusal?: string | null;
 }) {
   const assault = snapshot.assault ?? null;
   const stageKey = assault ? assault.stage : 'none';
@@ -115,21 +117,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
           from={launch.validity}
           onChange={(handToHand) => setLaunch((current) => ({ ...current, handToHand }))}
         />
-        <div className="quick-actions">
-          <button
-            type="button"
-            disabled={busy || !target || going.length === 0}
-            onClick={() => void run(() => api.launchAssault(game, {
-              targetUnitId: target?.id ?? '',
-              elementIds: going,
-              threatLevel: launch.threatLevel,
-              validity: launch.validity,
-              handToHandValidity: launch.handToHand,
-            }))}
-          >
-            Launch Assault
-          </button>
-        </div>
+        <ActionForm submitLabel="Launch Assault" disabled={busy || !target || going.length === 0} refusal={refusal} onSubmit={() => void run(() => api.launchAssault(game, {
+          targetUnitId: target?.id ?? '', elementIds: going, threatLevel: launch.threatLevel, validity: launch.validity, handToHandValidity: launch.handToHand,
+        }))}><div className="quick-actions" /></ActionForm>
       </div>
     );
   }
@@ -185,20 +175,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
             from={stand.validity}
             onChange={(handToHand) => setStand((current) => ({ ...current, handToHand }))}
           />
-          <div className="quick-actions">
-            <button
-              type="button"
-              disabled={busy || holding.length === 0}
-              onClick={() => void run(() => api.standAgainstAssault(game, {
-                elementIds: holding,
-                threatLevel: stand.threatLevel,
-                validity: stand.validity,
-                handToHandValidity: stand.handToHand,
-              }))}
-            >
-              Stand
-            </button>
-          </div>
+          <ActionForm submitLabel="Stand" disabled={busy || holding.length === 0} refusal={refusal} onSubmit={() => void run(() => api.standAgainstAssault(game, {
+            elementIds: holding, threatLevel: stand.threatLevel, validity: stand.validity, handToHandValidity: stand.handToHand,
+          }))}><div className="quick-actions" /></ActionForm>
         </>
       ) : null}
 
@@ -208,11 +187,7 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
             Both sides draw and the game removes the stands that go, in the order they were committed.
             Move the models the log names.
           </Explain>
-          <div className="quick-actions">
-            <button type="button" disabled={busy} onClick={() => void run(() => api.fightAssaultRound(game))}>
-              Fight Round {assault.round}
-            </button>
-          </div>
+          <ActionForm submitLabel={`Fight Round ${assault.round}`} disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.fightAssaultRound(game))}><div className="quick-actions" /></ActionForm>
         </>
       ) : null}
 
@@ -245,18 +220,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
               />
             </label>
           </div>
-          <div className="quick-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => api.resolveAssaultAftermath(game, {
-                lightCasualtyThreat: aftermath.light,
-                heavyCasualtyThreat: aftermath.heavy,
-              }))}
-            >
-              Resolve Aftermath
-            </button>
-          </div>
+          <ActionForm submitLabel="Resolve Aftermath" disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.resolveAssaultAftermath(game, {
+            lightCasualtyThreat: aftermath.light, heavyCasualtyThreat: aftermath.heavy,
+          }))}><div className="quick-actions" /></ActionForm>
         </>
       ) : null}
 
@@ -277,11 +243,7 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run }: 
               onChange={(event) => setFollowThreat(wholeNumberFrom(event.target.value, 0, 0, 9))}
             />
           </label>
-          <div className="quick-actions">
-            <button type="button" disabled={busy} onClick={() => void run(() => api.followThrough(game, followThreat))}>
-              Follow Through
-            </button>
-          </div>
+          <ActionForm submitLabel="Follow Through" disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.followThrough(game, followThreat))}><div className="quick-actions" /></ActionForm>
         </>
       ) : null}
     </div>

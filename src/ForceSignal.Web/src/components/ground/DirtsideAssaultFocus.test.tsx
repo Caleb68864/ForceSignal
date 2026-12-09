@@ -135,6 +135,7 @@ async function open(snapshot: DirtsideSnapshot) {
   mocks.readGame.mockResolvedValue(snapshot);
   render(<DirtsideView />);
   await screen.findByText('Reopened Ridge Line.');
+  fireEvent.click(screen.getByRole('button', { name: 'Assault' }));
 }
 
 describe('Dirtside close assault, keyboard focus', () => {

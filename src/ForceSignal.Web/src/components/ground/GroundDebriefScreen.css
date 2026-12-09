@@ -1,0 +1,11 @@
+.ground-debrief { width: min(100%, 680px); margin: 0 auto; display: grid; gap: 0.75rem; }
+.ground-debrief h2, .ground-debrief h3, .ground-debrief p { margin: 0; }
+.ground-debrief-sides { display: grid; gap: 0.75rem; }
+.ground-debrief-side { padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.ground-debrief-side ul { margin: 0.5rem 0 0; padding-left: 1.25rem; }
+.ground-debrief-side p, .ground-debrief details { color: var(--muted); }
+.ground-debrief-actions { display: grid; gap: 0.5rem; }
+.ground-debrief-actions button { min-height: 44px; }
+.ground-debrief details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.ground-debrief details ul, .ground-debrief details ol { margin-top: 0.5rem; }
+@media (min-width: 560px) { .ground-debrief-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ground-debrief-actions { grid-template-columns: 1fr 1fr; } }

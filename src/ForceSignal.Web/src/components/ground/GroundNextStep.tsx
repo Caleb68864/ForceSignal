@@ -22,7 +22,7 @@ export function GroundNextStep({ step, action, notice }: { step: GroundStep; act
     setNoticeKey((key) => key + 1);
   }
   return (
-    <ActionBar heading={step.heading} you={step.you} yourMove action={action ? { ...action, label: `Next: ${action.label}` } : null}
+    <ActionBar heading={step.heading} you={step.you} yourMove={step.yourMove ?? true} waiting={step.waiting ?? null} action={action ? { ...action, label: `Next: ${action.label}` } : null}
       notice={notice?.text ? { text: notice.text, tone: notice.isError ? 'error' : 'info', key: noticeKey, at: 0 } : undefined} />
   );
 }

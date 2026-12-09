@@ -133,11 +133,16 @@ function assaultAt(stage: string, overrides: Partial<DirtsideAssaultState> = {})
 
 const plainValidity = { colours: 'All', valueScale: 'FaceValue', specialsCount: true, isIneffective: false };
 
-async function open(snapshot: DirtsideSnapshot) {
+async function open(snapshot: DirtsideSnapshot, choice?: string) {
   localStorage.setItem(dirtsideGameKey, JSON.stringify(handle));
   mocks.readGame.mockResolvedValue(snapshot);
   render(<DirtsideView />);
   await screen.findByText('Reopened Ridge Line.');
+  if (snapshot.turnNumber === 0 && !snapshot.concluded) fireEvent.click(screen.getByLabelText('Edit Forces'));
+  if (choice) {
+    fireEvent.click(screen.getByRole('button', { name: choice }));
+    await waitFor(() => expect(screen.getByRole('button', { name: choice }).getAttribute('aria-pressed')).toBe('true'));
+  }
 }
 
 describe('Dirtside close assault', () => {
@@ -153,7 +158,7 @@ describe('Dirtside close assault', () => {
   it('launches an assault with the elements ticked, the threat entered and the validity chosen', async () => {
     const after = snapshotWith({ assault: assaultAt('AwaitingDefender'), log: ['Alpha Troop went in.'] });
     mocks.launchAssault.mockResolvedValue(after);
-    await open(snapshotWith());
+    await open(snapshotWith(), 'Assault');
 
     const launch = screen.getByRole('button', { name: 'Launch Assault' }) as HTMLButtonElement;
     expect(launch.disabled).toBe(true);
@@ -217,7 +222,7 @@ describe('Dirtside close assault', () => {
 
   it('sends a separate hand-to-hand validity only when asked to', async () => {
     mocks.launchAssault.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingDefender') }));
-    await open(snapshotWith());
+    await open(snapshotWith(), 'Assault');
 
     fireEvent.click(screen.getByLabelText('Tank 1'));
     fireEvent.click(screen.getByLabelText('Hand-to-hand reads differently'));
@@ -235,7 +240,7 @@ describe('Dirtside close assault', () => {
     mocks.standAgainstAssault.mockResolvedValue(snapshotWith({
       assault: assaultAt('AwaitingRound', { defenderElementIds: ['bravo-2'] }),
     }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingDefender') }));
+    await open(snapshotWith({ assault: assaultAt('AwaitingDefender') }), 'Assault');
 
     expect(screen.queryByRole('button', { name: 'Launch Assault' })).toBeNull();
     expect(screen.getByText(/Alpha Troop is assaulting Bravo Troop/)).toBeTruthy();
@@ -257,7 +262,7 @@ describe('Dirtside close assault', () => {
     mocks.fightAssaultRound.mockResolvedValue(snapshotWith({
       assault: assaultAt('AwaitingAftermath', { attackerElementIds: ['alpha-2'], defenderElementIds: ['bravo-1'] }),
     }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingRound', { round: 2, defenderElementIds: ['bravo-1'] }) }));
+    await open(snapshotWith({ assault: assaultAt('AwaitingRound', { round: 2, defenderElementIds: ['bravo-1'] }) }), 'Assault');
 
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round 2' }));
 
@@ -269,7 +274,7 @@ describe('Dirtside close assault', () => {
 
   it('resolves the aftermath with both casualty threats', async () => {
     mocks.resolveAssaultAftermath.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingAftermath', { defenderElementIds: ['bravo-1'] }) }));
+    await open(snapshotWith({ assault: assaultAt('AwaitingAftermath', { defenderElementIds: ['bravo-1'] }) }), 'Assault');
 
     fireEvent.change(screen.getByLabelText('Light casualty threat'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Heavy casualty threat'), { target: { value: '4' } });
@@ -284,7 +289,7 @@ describe('Dirtside close assault', () => {
 
   it('follows through with a threat, and says that ending the activation declines it', async () => {
     mocks.followThrough.mockResolvedValue(snapshotWith({ assault: null, canEndActivation: true, whyActivationCannotEnd: null }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }));
+    await open(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }), 'Assault');
 
     expect(screen.getByText(/End Activation declines/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Threat level'), { target: { value: '2' } });
@@ -345,7 +350,7 @@ describe('Dirtside fire-and-move declaration', () => {
 
   it('sends the over-half declaration with the shot', async () => {
     mocks.fire.mockResolvedValue(snapshotWith());
-    await open(snapshotWith());
+    await open(snapshotWith(), 'Direct fire');
 
     fireEvent.click(screen.getByLabelText('Will move over half its movement after firing'));
     fireEvent.click(screen.getByRole('button', { name: 'Fire' }));
@@ -474,12 +479,12 @@ describe('Dirtside firefight panel', () => {
 
   it('sends the stands in the order they were ticked', async () => {
     mocks.firefight.mockResolvedValue(foot());
-    await open(foot());
+    await open(foot(), 'Firefight');
 
     const panel = within(screen.getByRole('group', { name: 'Firefight' }));
     fireEvent.click(panel.getByLabelText(alpha.elements[1].name));
     fireEvent.click(panel.getByLabelText(alpha.elements[0].name));
-    fireEvent.click(panel.getByRole('button', { name: 'Open Firefight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Firefight' }));
 
     await waitFor(() => expect(mocks.firefight).toHaveBeenCalled());
     const sent = mocks.firefight.mock.calls[0][1];
@@ -489,10 +494,9 @@ describe('Dirtside firefight panel', () => {
   });
 
   it('will not open one with nobody ticked', async () => {
-    await open(foot());
+    await open(foot(), 'Firefight');
 
-    const panel = within(screen.getByRole('group', { name: 'Firefight' }));
-    expect((panel.getByRole('button', { name: 'Open Firefight' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Open Firefight' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -718,16 +722,19 @@ describe('the game\'s own numbers once play begins (second playtest pass)', () =
   it('folds them away, saying how many are guessed or missing, and leaves them open before the first turn', async () => {
     localStorage.clear();
     await open(snapshotWith({ turnNumber: 2, chitPot: { numericals: [], specials: [], isBuiltInDefaultGuess: true } }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Numbers' }));
 
     const numbers = screen.getByText(/This game's numbers/).closest('details') as HTMLDetailsElement;
     expect(numbers.open).toBe(false);
     expect(numbers.textContent).toContain('guessed or missing');
   });
 
-  it('is open before the first turn', async () => {
+  it('shows the setup board before the first turn', async () => {
     localStorage.clear();
     await open(snapshotWith({ turnNumber: 0, phase: 'NotStarted', activatingUnitId: null }));
+    fireEvent.click(screen.getByText('Back to the board'));
 
-    expect((screen.getByText(/This game's numbers/).closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(screen.getByText('Numbers', { selector: 'h3' })).toBeTruthy();
+    expect(screen.queryByText(/This game's numbers/)).toBeNull();
   });
 });

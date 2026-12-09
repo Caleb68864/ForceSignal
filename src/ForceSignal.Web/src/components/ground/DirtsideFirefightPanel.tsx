@@ -3,6 +3,7 @@ import * as api from '../../lib/dirtsideApi.ts';
 import { bands } from '../../lib/groundVocabulary.ts';
 import type { DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
 import { Explain } from './Explain.tsx';
+import { ActionForm } from './ActivationScreen.tsx';
 
 /**
  * Infantry firing as stands: one check for the unit, then a draw per stand, never pooled.
@@ -11,12 +12,13 @@ import { Explain } from './Explain.tsx';
  * fire, which part is the player's. Every number is off the card or the server; nothing is worked out
  * here.
  */
-export function DirtsideFirefightPanel({ game, snapshot, firing, busy, run }: {
+export function DirtsideFirefightPanel({ game, snapshot, firing, busy, run, refusal }: {
   game: GameHandle;
   snapshot: DirtsideSnapshot;
   firing: DirtsidePlatoonState;
   busy: boolean;
   run: (action: () => Promise<DirtsideSnapshot>, note?: string) => Promise<void>;
+  refusal?: string | null;
 }) {
   const [stands, setStands] = useState<string[]>([]);
   const [weaponChoice, setWeaponChoice] = useState('');
@@ -34,6 +36,12 @@ export function DirtsideFirefightPanel({ game, snapshot, firing, busy, run }: {
   const named = stands.filter((id) => able.some((element) => element.id === id));
 
   return (
+    <ActionForm submitLabel="Open Firefight" disabled={busy || named.length === 0 || !target || !targetStand} refusal={refusal} onSubmit={() => {
+      if (target && targetStand) {
+        void run(() => api.firefight(game, { weapon, standIds: named, targetUnitId: target.id, targetElementId: targetStand.id, measuredBand }));
+        setStands([]);
+      }
+    }}>
     <div role="group" aria-label="Firefight">
       <span className="label">Firefight</span>
       <Explain topic="a firefight">
@@ -78,25 +86,8 @@ export function DirtsideFirefightPanel({ game, snapshot, firing, busy, run }: {
             {bands.map((band) => <option key={band} value={band}>{band}</option>)}
           </select>
         </label>
-        <button
-          type="button"
-          disabled={busy || named.length === 0 || !target || !targetStand}
-          onClick={() => {
-            if (target && targetStand) {
-              void run(() => api.firefight(game, {
-                weapon,
-                standIds: named,
-                targetUnitId: target.id,
-                targetElementId: targetStand.id,
-                measuredBand,
-              }));
-              setStands([]);
-            }
-          }}
-        >
-          Open Firefight
-        </button>
       </div>
     </div>
+    </ActionForm>
   );
 }
