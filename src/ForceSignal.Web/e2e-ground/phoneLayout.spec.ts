@@ -162,11 +162,13 @@ test('a ground panel\'s rules reminder waits behind a "?" (playtest m19 follow-u
   await expect(reminder).toBeVisible();
 });
 
-test('a ship card\'s actions sit two across on a phone (second playtest pass)', async ({ page, request }) => {
-  // Fleet setup: once play starts the profile editor is locked away and the card keeps fewer actions.
+test('a ship row\'s actions sit on one line on a phone in Your force (second playtest pass)', async ({ page, request }) => {
+  // Fleet setup: ship cards are gone from setup; the ship's Edit, Duplicate and Remove live on its row in Your force.
   await openSeededMatch(page, request, { ready: false });
-  const actions = page.locator('article.ship-card .card-actions').first().locator('button');
+  await page.getByRole('button', { name: 'Edit your force', exact: true }).click();
+  const actions = page.locator('.fleet-ship').first().locator('button');
   await expect(actions.first()).toBeVisible();
-  const tops = await actions.evaluateAll((buttons) => buttons.slice(0, 2).map((button) => Math.round(button.getBoundingClientRect().top)));
+  const tops = await actions.evaluateAll((buttons) => buttons.slice(0, 3).map((button) => Math.round(button.getBoundingClientRect().top)));
   expect(tops[0]).toBe(tops[1]);
+  expect(tops[1]).toBe(tops[2]);
 });

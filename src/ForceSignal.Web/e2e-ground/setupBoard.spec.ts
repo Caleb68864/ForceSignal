@@ -40,7 +40,8 @@ async function checkStep(page: Page) {
 }
 
 async function saveShip(page: Page, name: string, x: string, y: string, hull: string, thrust: string, noWeapon = false) {
-  await page.getByRole('button', { name: 'Add ships', exact: true }).click();
+  // The force card offers Add ships until there is a ship, then Edit your force.
+  await page.getByRole('button', { name: /^(Add ships|Edit your force)$/ }).click();
   await page.getByRole('button', { name: 'Add ship', exact: true }).click();
   await page.getByLabel('Ship name').fill(name);
   await page.getByLabel('Thrust', { exact: true }).fill(thrust);
@@ -54,7 +55,7 @@ async function saveShip(page: Page, name: string, x: string, y: string, hull: st
   await page.getByLabel('Position X').fill(x);
   await page.getByLabel('Position Y').fill(y);
   await page.getByRole('button', { name: 'Save ship', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Setup board' }).getByText(/1 ship|2 ships/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Setup board' }).getByText(/^[12] ships?, /)).toBeVisible();
   await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
   await page.getByLabel('Back to the board').click();
   await expect(page.getByRole('region', { name: 'Setup board' })).toBeVisible();
@@ -101,7 +102,7 @@ test('test_01_two_phones_walk_the_setup_board_from_a_new_room_to_start_battle', 
     await expect(guest.getByRole('region', { name: 'Setup board' })).toBeVisible();
     await expect(guest.getByRole('article', { name: 'Rules numbers' }).getByText('Set by the host', { exact: true })).toBeVisible();
     await guest.getByRole('button', { name: 'View numbers', exact: true }).click();
-    await expect(guest.getByText('The host sets these.', { exact: true })).toBeVisible();
+    await expect(guest.getByText('The host sets these.')).toBeVisible();
     await guest.getByLabel('Back to the board').click();
     await checkStep(guest);
 

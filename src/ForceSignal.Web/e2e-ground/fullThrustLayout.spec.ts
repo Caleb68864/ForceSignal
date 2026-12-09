@@ -55,7 +55,8 @@ test('ships on the same spot fan out on the map instead of hiding each other (pl
 
 test('a dropdown shows its whole choice (playtest m11)', async ({ page, request }) => {
   await openSeededMatch(page, request, { ready: false });
-  await page.getByRole('button', { name: 'Add ships', exact: true }).click();
+  // The seeded host already has ships, so the force card offers to edit them.
+  await page.getByRole('button', { name: 'Edit your force', exact: true }).click();
   await page.getByRole('button', { name: 'Add ship', exact: true }).click();
   await expect(page.locator('select').first()).toBeVisible();
 
@@ -73,7 +74,7 @@ test('a dropdown shows its whole choice (playtest m11)', async ({ page, request 
       .filter((select) => select.room < 0)
       .map((select) => select.text);
   });
-  expect(cut).toEqual([]);
+  expect(cut, 'selects whose text is cut').toEqual([]);
 });
 
 for (const [width, height] of [[390, 844], [1440, 900]] as const) {
@@ -93,7 +94,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     expect(wrapped).toEqual([]);
     // Nor cut short instead.
     const cut = await values.evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
-    expect(cut).toEqual([]);
+    expect(cut, 'selects whose text is cut').toEqual([]);
   });
 }
 
