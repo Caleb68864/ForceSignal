@@ -134,6 +134,10 @@ describe('fleet setup', () => {
 });
 
 describe('order entry', () => {
+  it('test_04_orders_in_text_points_at_unlock', () => {
+    const snapshot = table({ phase: 'OrderEntry', participants: [player('blue', 'Blue', { ordersComplete: true }), player('red', 'Red')] });
+    expect(nextStep(snapshot, 'blue').you).toBe('Your orders are in. Tap Unlock and change to edit them until the phase turns.');
+  });
   it('counts only this player\'s ships, and how many are locked', () => {
     const snapshot = table({ phase: 'OrderEntry', orderStatuses: [status('b1', 'blue'), status('r1', 'red')] });
     expect(nextStep(snapshot, 'blue').you).toContain('Plot your 2 ships (1 locked)');
@@ -147,14 +151,18 @@ describe('order entry', () => {
 
   it('says whose plotting the table is waiting on once yours is in', () => {
     const snapshot = table({ phase: 'OrderEntry', participants: [player('blue', 'Blue', { ordersComplete: true }), player('red', 'Red')] });
-    expect(nextStep(snapshot, 'blue')).toMatchObject({ you: 'Your orders are in.', waiting: 'Waiting for Red to finish plotting.', yourMove: false });
+    expect(nextStep(snapshot, 'blue')).toMatchObject({ you: 'Your orders are in. Tap Unlock and change to edit them until the phase turns.', waiting: 'Waiting for Red to finish plotting.', yourMove: false });
   });
 });
 
 describe('reveal', () => {
+  it('test_05_reveal_text_says_it_is_automatic', () => {
+    const snapshot = table({ phase: 'OrdersLocked', orderStatuses: [status('b1', 'blue', { isRevealed: true }), status('r1', 'red')] });
+    expect(nextStep(snapshot, 'red')).toMatchObject({ you: 'Everyone has locked. Your orders reveal on their own; if that does not happen, press Reveal Fleet Orders.', yourMove: true });
+  });
   it('asks the player with sealed orders to reveal, and the other to wait for them', () => {
     const snapshot = table({ phase: 'OrdersLocked', orderStatuses: [status('b1', 'blue', { isRevealed: true }), status('r1', 'red')] });
-    expect(nextStep(snapshot, 'red')).toMatchObject({ you: 'Everyone has locked. Press Reveal Fleet Orders.', yourMove: true });
+    expect(nextStep(snapshot, 'red')).toMatchObject({ you: 'Everyone has locked. Your orders reveal on their own; if that does not happen, press Reveal Fleet Orders.', yourMove: true });
     expect(nextStep(snapshot, 'blue')).toMatchObject({ waiting: 'Waiting for Red to reveal.', yourMove: false });
   });
 });
@@ -163,7 +171,7 @@ describe('movement', () => {
   it('puts Advance Turn in the host\'s hands and tells the guest so', () => {
     const snapshot = table({ phase: 'Movement' });
     expect(nextStep(snapshot, 'blue')).toMatchObject({ you: expect.stringContaining('Press Advance Turn'), yourMove: true });
-    expect(nextStep(snapshot, 'red')).toMatchObject({ waiting: 'Waiting for Blue to press Advance Turn and move the ships.', yourMove: false });
+    expect(nextStep(snapshot, 'red')).toMatchObject({ waiting: 'Movement is resolving. If it does not move on, Blue can press Advance Turn.', yourMove: false });
   });
 });
 
@@ -331,7 +339,7 @@ describe('ships with nothing to shoot at (design suggestion 3)', () => {
 
   it('names the ships that have a shot, and the ones that have none on the map', () => {
     const step = nextStep(firing(), 'blue');
-    expect(step.you).toContain('pick Valiant, open Fire');
+    expect(step.you).toContain('pick Valiant, choose a target and weapon on the Fire tab and press Fire');
     expect(step.you).toContain('Vigilant has nothing in arc and range on the map.');
   });
 

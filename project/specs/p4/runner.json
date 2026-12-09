@@ -1,0 +1,11 @@
+{
+  "test_command": [
+    "python3",
+    "project/specs/run-tests.py"
+  ],
+  "test_env": {
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+  },
+  "integration_paths": "only the source and test files named in the Allowed files of the specs whose tests fail (see project/specs/README.md, File ownership); a fix must keep the intent of every failing test and never skip, loosen or delete one. Never edit .csproj, package files, Directory.Build.props, docs or the specs"
+}

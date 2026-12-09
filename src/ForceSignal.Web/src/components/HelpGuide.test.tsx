@@ -51,6 +51,13 @@ describe('the pictures', () => {
 });
 
 describe('the guide', () => {
+  it('test_06_guide_matches_the_new_flow', () => {
+    const text = helpSteps.flatMap((step) => [step.title, ...step.body]).join(' ');
+    expect(text).toContain('Unlock and change');
+    expect(text).toContain('automatically');
+    expect(text).not.toContain('Resume Plotting');
+    expect(text).not.toContain('the host taps Advance Turn');
+  });
   it('opens on the step the match is at, marked as such, with focus on its title', () => {
     render(<HelpGuide currentStepId="fire" onClose={() => undefined} />);
     const heading = screen.getByRole('heading', { level: 2 });

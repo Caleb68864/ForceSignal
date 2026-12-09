@@ -1,0 +1,18 @@
+.debrief-screen {
+  min-height: 100%;
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.debrief-screen h2 { margin: .5rem 0; }
+.debrief-note, .debrief-rematch p { color: var(--muted); }
+.debrief-sides { padding-left: 1.25rem; }
+.debrief-sides li { margin-block: .5rem; }
+.debrief-sides small { display: block; }
+.debrief-shots { display: block; color: var(--muted); }
+.debrief-actions, .debrief-rematch { display: grid; gap: .5rem; margin-top: 1rem; }
+.debrief-screen button { min-height: 44px; }
+.debrief-screen input { min-height: 44px; padding: .5rem; }
+.debrief-screen button:disabled { opacity: .6; }

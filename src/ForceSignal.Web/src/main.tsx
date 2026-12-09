@@ -1,14 +1,13 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { CourseCompass, DamageControl, DamageControlPanel, DamageMeter, FiringConsole, PreTurnChecklist, ShipEditor } from './components/ShipCard.tsx';
-import { PlayMap } from './components/map/PlayMap.tsx';
+import { DamageMeter, PreTurnChecklist, ShipEditor } from './components/ShipCard.tsx';
 import { carrierImportRank, fleetPoints, nextShipName, shipsPoints } from './lib/fleetMath.ts';
 import { fleetCopyTargets, isOrderLocked } from './lib/orders.ts';
-import { captureDamageState, firingDraftFor, focusedFirstShips } from './lib/rules.ts';
+import { captureDamageState, focusedFirstShips } from './lib/rules.ts';
 import { matchLogToCsv, matchLogToMarkdown } from './lib/reporting.ts';
 import { fleetExportToCsv, normalizeSavedFleets, parseFleetExport, toFleetExport } from './lib/fleetIo.ts';
-import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, maxLegalTurn, previewCourse, resetOrderDraft, toOrder, totalTurnSteps, turnManeuversForDraft, turnPatchFromManeuvers, usableThrust } from './lib/movement.ts';
+import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, previewCourse, toOrder, totalTurnSteps, usableThrust } from './lib/movement.ts';
 import { activeViewKey, defaultShipForm, draftsKey, fleetLibraryKey, gameModeKey, snapshotBackupKey, starGruntGameKey, dirtsideGameKey } from './constants.ts';
 import { downloadText, formatPhase, formatRulesProfile, slugify } from './lib/format.ts';
 import {
@@ -47,22 +46,21 @@ import type {
   Session,
   Ship,
   ShipForm,
-  TurnDirection,
   } from './types.ts';
 import { blankRulesProfile } from './types.ts';
 import { RulesProfileEditor } from './components/RulesProfileEditor.tsx';
 import { helpStepFor } from './lib/helpStep.ts';
-import { changedSinceLock, editLockedDraft, markLocked, needsLock, orderToReveal } from './lib/orderLock.ts';
+import { editLockedDraft, markLocked, needsLock, orderToReveal } from './lib/orderLock.ts';
 // Loaded when a player opens How to Play: the guide's text and pictures are not needed for anything else.
 const HelpGuide = lazy(() => import('./components/HelpGuide.tsx').then((module) => ({ default: module.HelpGuide })));
 import { ActionBar, type ActionBarAction } from './components/ActionBar.tsx';
 import { barModel } from './lib/barModel.ts';
+import { plottedProgress } from './lib/ordersModel.ts';
 import { matchCommands, nextStep, type MatchCommands } from './lib/nextStep.ts';
-import { BattleOverPanel } from './components/BattleOverPanel.tsx';
+import { captureOpening, saveOpening, readOpening, rematchPlan, createRematch, addPlannedFleets, type RematchPlan } from './lib/rematch.ts';
 // Loaded when first shown rather than with the page: the log is its own tab and the fleet orders
 // table is an order-entry aid, and both together are what took the entry chunk over its budget.
 const BattleLog = lazy(() => import('./components/BattleLog.tsx').then((module) => ({ default: module.BattleLog })));
-const FleetOrdersTable = lazy(() => import('./components/FleetOrdersTable.tsx').then((module) => ({ default: module.FleetOrdersTable })));
 import { possessive } from './lib/possessive.ts';
 import { gapsIn } from './lib/rulesProfile.ts';
 import { removeFleet, removeShip, reopenSetup, setReady, startMatch, updateFleet } from './lib/matchApi.ts';
@@ -78,6 +76,9 @@ const NewGameScreen = lazy(() => import('./components/NewGameScreen.tsx').then((
 const JoinScreen = lazy(() => import('./components/JoinScreen.tsx').then((module) => ({ default: module.JoinScreen })));
 const GameMenu = lazy(() => import('./components/GameMenu.tsx').then((module) => ({ default: module.GameMenu })));
 const SetupScreen = lazy(() => import('./components/setup/SetupScreen.tsx').then((module) => ({ default: module.SetupScreen })));
+const PlayScreen = lazy(() => import('./components/play/PlayScreen.tsx').then((module) => ({ default: module.PlayScreen })));
+const DebriefScreen = lazy(() => import('./components/DebriefScreen.tsx').then((module) => ({ default: module.DebriefScreen })));
+const PlayMap = lazy(() => import('./components/map/PlayMap.tsx').then((module) => ({ default: module.PlayMap })));
 
 function App() {
   const { displayName, setDisplayName, joinCode, setJoinCode, session, setSession, snapshot, applySnapshot, notice, message, setMessage, reportError, dismissNotice, activity, busy, run, connectionState, features, featuresUnread, loadFeatures, clearSession, clearLocalMatchState } = useMatchSession({ onFeatures: (flags) => setGroundSystem((current) => (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside) ? null : current), onLocalStateCleared: () => { localStorage.removeItem(draftsKey); setDrafts({}); setFiringDrafts({}); setEditingShipId(null); } });
@@ -89,7 +90,6 @@ function App() {
   const [editingShipId, setEditingShipId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<BattleView>(() => readStored(activeViewKey, normalizeBattleView) ?? 'ships');
   const [mapFocusShipId, setMapFocusShipId] = useState<string | null>(null);
-  const [shipCardMode, setShipCardMode] = useState<'helm' | 'fire' | 'damage'>('helm');
   const [publicMode, setPublicMode] = useState(false);
   const [groundStatus, setGroundStatus] = useState<GroundStatus | null>(null);
   const [groundSystem, setGroundSystem] = useState<GroundSystem | null>(() => {
@@ -114,6 +114,10 @@ function App() {
       previousScreen.current = screen;
     }
   }, [screen]);
+  useEffect(() => {
+    const opening = snapshot ? captureOpening(snapshot) : null;
+    if (snapshot && opening) saveOpening(snapshot.matchId, opening);
+  }, [snapshot]);
   const openSystem = systemFor(shell);
   const route = useHashRoute(screen);
   const [damageUndo, setDamageUndo] = useState<{ shipId: string; shipName: string; before: DamageState } | null>(null);
@@ -123,6 +127,8 @@ function App() {
   // Set by Print Cards and consumed once the ship grid is the view on screen. Printing straight
   // after switching the view raced the render and could print the previous tab.
   const [printRequested, setPrintRequested] = useState(false);
+  const [rematchMessage, setRematchMessage] = useState<string | null>(null);
+  const rematchPlanRef = useRef<RematchPlan | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const spentDraftTurnRef = useRef<string | null>(null);
   /**
@@ -227,6 +233,7 @@ function App() {
   }, [snapshot]);
 
   const me = snapshot?.participants.find((participant) => participant.id === session?.participantId);
+  const isHost = me?.role === 'Owner';
   const commands: MatchCommands = snapshot && session
     ? matchCommands(snapshot, session.participantId)
     : { ready: null, unready: null, start: null, startBlocker: null, startSummary: null, startLockLine: null, lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false, reopenSetup: false };
@@ -279,31 +286,6 @@ function App() {
   useEffect(() => {
     autoRevealOrders();
   }, [drafts, ownedShips, publicMode, session, snapshot]);
-  const cardPhaseKey = snapshot && me
-    ? `${snapshot.matchId}:${snapshot.turnNumber}:${snapshot.phase}:${snapshot.phase === 'Firing' && snapshot.firingParticipantId === me.id ? 'mine' : 'other'}`
-    : null;
-  const applyCardPhase = useEffectEvent(() => {
-    if (!snapshot || !me || !cardPhaseKey) {
-      return;
-    }
-
-    if (snapshot.phase === 'Firing' && snapshot.firingParticipantId === me.id) {
-      setShipCardMode('fire');
-      const openShip = ownedShips.find((ship) => ship.id === snapshot.firingShipId);
-      const activated = new Set(snapshot.activatedShipIds ?? []);
-      const focusShip = openShip
-        ?? ownedShips.find((ship) => !ship.isDestroyed && !activated.has(ship.id) && ship.hasTargetOnMap !== false)
-        ?? ownedShips.find((ship) => !activated.has(ship.id));
-      if (focusShip) {
-        setMapFocusShipId(focusShip.id);
-      }
-    } else if (snapshot.phase === 'OrderEntry') {
-      setShipCardMode('helm');
-    }
-  });
-  useEffect(() => {
-    applyCardPhase();
-  }, [cardPhaseKey]);
   const ownedShipIds = useMemo(() => new Set(ownedShips.map((ship) => ship.id)), [ownedShips]);
   const visibleOwnedShipIds = useMemo(() => (publicMode ? new Set<string>() : ownedShipIds), [publicMode, ownedShipIds]);
 
@@ -359,8 +341,22 @@ function App() {
       if (window.location.search.includes('join=')) {
         window.history.replaceState(null, '', window.location.pathname);
       }
+      const plan = rematchPlanRef.current;
+      if (plan) {
+        rematchPlanRef.current = null;
+        const added = await addPlannedFleets(plan, response, { post });
+        if (added) applySnapshot(added);
+        setMessage(`Joined room ${response.joinCode} and added your fleets.`);
+      }
     } catch (error) {
+      const plan = rematchPlanRef.current;
+      if (plan) {
+        rematchPlanRef.current = null;
+        setRematchMessage(error instanceof Error ? error.message : String(error));
+      }
       if (error instanceof ApiRequestError && error.status === 400 && error.message.toLowerCase().includes('battle has started')) {
+        rematchPlanRef.current = null;
+        setRematchMessage(error.message);
         setMessage(error.message, 'error');
         return;
       }
@@ -1236,6 +1232,7 @@ function App() {
     }
   }
 
+
   async function advanceTurn() {
     if (!session) {
       return;
@@ -1261,9 +1258,40 @@ function App() {
 
   // The primary match command, repeated in the banner. On a phone the sidebar that holds the
   // commands is thousands of pixels down the page; the banner is always on screen.
-  const bar = barModel(commands, { phase: snapshot?.phase ?? '', ordersComplete: Boolean(me?.ordersComplete) });
+  const bar = barModel(commands, { phase: snapshot?.phase ?? '', ordersComplete: Boolean(me?.ordersComplete), ...(snapshot?.phase === 'OrderEntry' ? { plotted: plottedProgress(ownedShips, drafts, snapshot.orderStatuses) } : {}) });
   const leaveSession = () => {
     if (window.confirm(`Leave this match on this device? Your seat and ships stay in the match. You can take the seat back with the room code ${session?.joinCode ?? ''} while the battle is on, from this or another device. Save a snapshot first if you want to keep the match after everyone leaves.`)) clearSession();
+  };
+  const onPlayAgain = () => {
+    setRematchMessage(null);
+    run(async () => {
+      if (!snapshot || !session) return;
+      const plan = rematchPlan(snapshot, session.participantId, readOpening(snapshot.matchId));
+      try {
+        const seatName = me?.displayName ?? displayName;
+        const { session: next, snapshot: nextSnapshot } = await createRematch(plan, seatName, `${possessive(seatName)} Match`, { post });
+        clearLocalMatchState();
+        setSession(next);
+        if (nextSnapshot) applySnapshot(nextSnapshot);
+        setMessage(`Room ${next.joinCode} is ready for the rematch. Tell the other player to press Play again, then Join the new room.`);
+      } catch (error) {
+        setRematchMessage(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    });
+  };
+  const onJoinRematch = (code: string) => {
+    if (!snapshot || !session) return;
+    setRematchMessage(null);
+    rematchPlanRef.current = rematchPlan(snapshot, session.participantId, readOpening(snapshot.matchId));
+    run(async () => {
+      try { await joinMatch(code); }
+      catch (error) {
+        rematchPlanRef.current = null;
+        setRematchMessage(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    });
   };
   const backAction = route.sheet ? route.up : screen === 'home'
     ? route.sheet === 'new' || route.sheet === 'join' ? route.closeSheet : null
@@ -1318,6 +1346,45 @@ function App() {
 
     shownPhaseRef.current = phaseKey;
   }, [phaseKey, dismissNotice]);
+
+  const playMapView = snapshot && session ? <Suspense fallback={<section className="play-map-view" aria-label="Estimated play map" aria-busy="true"><p className="constraint-line">Loading the map…</p></section>}><PlayMap
+    snapshot={snapshot}
+    ownedShipIds={visibleOwnedShipIds}
+    ownerParticipantId={publicMode ? undefined : session.participantId}
+    drafts={drafts}
+    firingDrafts={firingDrafts}
+    phase={snapshot.phase}
+    focusedShipId={mapFocusShipId}
+    onFocus={setMapFocusShipId}
+    onDraftChange={(ship, patch) => {
+      updateDraft(ship.id, patch);
+      setMessage(`${ship.name} map plot: ${formatTurnSequence({ ...draftFor(ship.id, drafts), ...patch })}.`);
+    }}
+    onFiringDraftChange={(ship, draft) => updateFiringDraft(ship.id, draft)}
+    busy={busy}
+    onFighterOps={(ship, patch) => run(() => updateFighterOperations(ship, patch))}
+    onCreateOrdnance={(ship, patch) => run(() => createOrdnanceMarker(ship, patch))}
+    onUpdateOrdnance={(marker, patch) => run(() => updateOrdnanceMarker(marker, patch))}
+    onRemoveOrdnance={(marker) => run(() => removeOrdnanceMarker(marker))}
+    onPreviewOrder={previewOrder}
+    onFiringSolution={firingSolution}
+    onFire={(ship, draft) => run(() => fireWeapon(ship, draft))}
+    onFlyFighters={(ship, x, y) => run(() => moveFighterGroup(ship, x, y))}
+    onCeaseFire={(ship) => run(() => ceaseFire(ship))}
+  /></Suspense> : null;
+  const logView = <section className="match-log" aria-label="Match log">
+    <div className="section-head compact">
+      <div><span className="label">After action log</span><h3>Battle record</h3></div>
+      <div className="log-actions">
+        <button className="ghost" onClick={() => exportAfterAction('md')}>MD</button>
+        <button className="ghost" onClick={() => exportAfterAction('csv')}>CSV</button>
+        <button className="ghost" onClick={() => exportAfterAction('json')}>JSON</button>
+      </div>
+    </div>
+    <Suspense fallback={<p className="constraint-line">Loading the log…</p>}><BattleLog entries={recentLog} /></Suspense>
+    {logHiddenCount > 0 ? <p className="log-truncated">Showing the most recent {recentLog.length} of {(snapshot?.matchLog ?? []).length} entries. Export the log for the full after-action record.</p> : null}
+  </section>;
+  const checklist = snapshot ? <PreTurnChecklist snapshot={snapshot} ownedShipIds={visibleOwnedShipIds} damageUndoLabel={damageUndo?.shipName} onUndoDamage={() => run(undoLastDamage)} /> : null;
 
   return (
     <main className={publicMode ? 'shell public-mode' : 'shell'} data-screen={screen}>
@@ -1383,6 +1450,28 @@ function App() {
         </Suspense>
       ) : groundSystem !== null ? null : session && snapshot && snapshot.phase === 'FleetSetup' && !publicMode ? (
         <Suspense fallback={null}><SetupScreen snapshot={snapshot} meId={session.participantId} path={route.path} seed={shipForm} library={fleetLibrary} actions={setupActions} openPath={route.openPath} up={route.up} closeSheet={route.closeSheet} /></Suspense>
+      ) : session && screen === 'play' && snapshot ? publicMode ? (
+        <div className="workspace play-public"><section className="panel board">{playMapView}{storageWarning ? <p className="storage-warning" role="alert">{storageWarning}</p> : null}</section></div>
+      ) : (
+        <div className="workspace play-workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+          {storageWarning ? <p className="storage-warning" role="alert">{storageWarning}</p> : null}
+          {activity ? <p className="activity-line" aria-live="polite">{activity}</p> : null}
+          <Suspense fallback={<p className="constraint-line">Loading the battle…</p>}>
+            <PlayScreen snapshot={snapshot} meId={session.participantId}
+              orders={{ snapshot, meId: session.participantId, ownedShips, drafts, busy, publicMode, canReplot: snapshot.phase === 'OrderEntry' && !me?.ordersComplete, onDraftChange: updateDraft, onCopyToFleet: applyOrderToOwnedFleet, onPlotMax: (ship, delta) => plotAtFullThrust(ship, usableThrust(ship), draftFor(ship.id, drafts), delta), onLockShip: (ship) => run(() => commit(ship)), onRevealShip: (ship) => run(() => reveal(ship)) }}
+              fire={{ snapshot, meId: session.participantId, ownedShipIds, firingDrafts, busy, publicMode, onFiringDraftChange: updateFiringDraft, onFire: (ship, draft) => run(() => fireWeapon(ship, draft)), onCeaseFire: (ship) => run(() => ceaseFire(ship)), onFiringSolution: firingSolution, onFocusShip: setMapFocusShipId }}
+              ships={{ snapshot, meId: session.participantId, ownedShipIds, visibleOwnedShipIds, focusShipId: mapFocusShipId, onFocusShip: setMapFocusShipId, busy, damageUndoLabel: damageUndo?.shipName ?? null, onUndoDamage: () => run(undoLastDamage), onDamage: (ship, patch) => run(() => updateDamage(ship, patch)), onRepairAll: (ship) => run(() => repairAll(ship)), onAttemptRepairs: (ship, jobs) => run(() => attemptRepairs(ship, jobs)) }}
+              map={playMapView} log={logView} checklist={checklist} />
+          </Suspense>
+        </div>
+      ) : session && screen === 'debrief' && snapshot && !publicMode ? (
+        <div className="workspace debrief-workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+          <Suspense fallback={null}><DebriefScreen snapshot={snapshot} meId={session.participantId} isHost={isHost}
+            onExportLog={() => exportAfterAction('md')} onSaveSnapshot={exportSnapshotBackup}
+            // The battle is over, so leave this seat recoverable by its room code without a confirmation.
+            onHome={() => clearSession()}
+            rematch={{ placementsKnown: rematchPlan(snapshot, session.participantId, readOpening(snapshot.matchId)).placementsKnown, busy, message: rematchMessage, onPlayAgain, onJoinRematch }} /></Suspense>
+        </div>
       ) : session ? (
         <div className="workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <section className="panel board" aria-label="Match console">
@@ -1406,14 +1495,6 @@ function App() {
                 <p className="storage-warning" role="alert">{storageWarning}</p>
               ) : null}
             </div>
-
-            {snapshot?.battleOver ? (
-              <BattleOverPanel
-                snapshot={snapshot}
-                onExportLog={() => exportAfterAction('md')}
-                onSaveSnapshot={exportSnapshotBackup}
-              />
-            ) : null}
 
             {activeView === 'ships' ? (
             <div className="columns">
@@ -1448,29 +1529,7 @@ function App() {
               <button className={activeView === 'log' ? 'ghost active' : 'ghost'} onClick={() => setActiveView('log')}>Log</button>
             </nav>
 
-            {snapshot ? (
-              <PreTurnChecklist
-                snapshot={snapshot}
-                ownedShipIds={visibleOwnedShipIds}
-                damageUndoLabel={damageUndo?.shipName}
-                onUndoDamage={() => run(undoLastDamage)}
-              />
-            ) : null}
-
-            {/* Until the player declares plotting closed; after that the orders are in. */}
-            {activeView === 'ships' && snapshot?.phase === 'OrderEntry' && !snapshot.battleOver && !me?.ordersComplete ? (
-              <Suspense fallback={null}>
-                <FleetOrdersTable
-                  ships={ownedShips}
-                  drafts={drafts}
-                  orderStatuses={snapshot.orderStatuses}
-                  canReplot={snapshot.phase === 'OrderEntry' && !me?.ordersComplete}
-                  changedShipIds={new Set(ownedShips.filter((ship) => drafts[ship.id] && changedSinceLock(drafts[ship.id])).map((ship) => ship.id))}
-                  onDraftChange={updateDraft}
-                  onCopyToFleet={applyOrderToOwnedFleet}
-                />
-              </Suspense>
-            ) : null}
+            {checklist}
 
             {activeView === 'ships' && snapshot ? (
             <div className="ship-grid">
@@ -1484,15 +1543,6 @@ function App() {
                 const isEditing = !profilesLocked && editingShipId === ship.id;
                 const isFocused = mapFocusShipId === ship.id || (!mapFocusShipId && canEdit && ownedShips[0]?.id === ship.id);
                 const showShipControls = canEdit && (isFocused || isEditing);
-                // Helm, fire and damage are for play. In fleet setup they were a 1,600px card on a
-                // phone with Lock and Reveal on it that the server could only refuse (playtest M10).
-                const showPlayControls = showShipControls && snapshot.phase !== 'FleetSetup';
-                // A wreck has no helm and no guns: only its damage record, which stays open so a kill
-                // recorded by mistake can still be put right (playtest M1).
-                const cardMode = ship.isDestroyed ? 'damage' : shipCardMode;
-                const shipThrust = usableThrust(ship);
-                const maxTurn = maxLegalTurn(shipThrust, draft.velocityDelta, ship.currentVelocity);
-                const firingDraft = firingDraftFor(ship, snapshot.ships, firingDrafts, ownedShipIds);
                 return (
                   <article className={['ship-card', isFocused ? 'focused' : '', showShipControls ? '' : 'compact'].join(' ')} key={ship.id}>
                     <div className="ship-header">
@@ -1533,14 +1583,12 @@ function App() {
                         >
                           {isEditing ? 'Close Editor' : 'Edit Stats'}
                         </button> : <small>Profile locked: an order has been locked</small>}
-                        {/* Duplicate builds a fleet; in play it put a new ship on the table mid-battle. Repair
-                            All is between turns only, as the server has it; it was offered in movement and
-                            firing and then refused (second playtest pass). */}
+                        {/* Duplicate builds a fleet; in play it put a new ship on the table mid-battle. */}
                         {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => run(() => duplicateShip(ship))}>Duplicate</button> : null}
                         {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => {
                           if (window.confirm(`Remove ${ship.name} from your fleet? This cannot be undone.`)) run(() => removeOwnedShip(ship));
                         }}>Remove</button> : null}
-                        {showPlayControls && !ship.isDestroyed && ['OrderEntry', 'OrdersLocked'].includes(snapshot.phase) ? <button className="ghost" disabled={busy} onClick={() => run(() => repairAll(ship))}>Repair All</button> : null}
+
                       </div>
                     ) : null}
 
@@ -1576,235 +1624,6 @@ function App() {
                       </div>
                     </div>
 
-                    {showPlayControls ? (
-                      <div className="selected-action-tabs ship-card-tabs" aria-label={`${ship.name} card tools`}>
-                        {ship.isDestroyed ? null : (
-                          <>
-                            <button className={cardMode === 'helm' ? 'ghost active' : 'ghost'} type="button" onClick={() => setShipCardMode('helm')}>Helm</button>
-                            <button className={cardMode === 'fire' ? 'ghost active' : 'ghost'} type="button" onClick={() => setShipCardMode('fire')}>Fire</button>
-                          </>
-                        )}
-                        <button className={cardMode === 'damage' ? 'ghost active' : 'ghost'} type="button" onClick={() => setShipCardMode('damage')}>Damage</button>
-                      </div>
-                    ) : null}
-
-                    {showPlayControls && cardMode === 'helm' ? (
-                      <section className="card-module" aria-label={`${ship.name} helm`}>
-                        <span className="label">Helm</span>
-                        <CourseCompass
-                          currentCourse={ship.currentCourse}
-                          currentVelocity={ship.currentVelocity}
-                          thrustRating={shipThrust}
-                          draft={draft}
-                          canEdit={canEdit}
-                          onDraftChange={(patch) => updateDraft(ship.id, patch)}
-                        />
-                      </section>
-                    ) : null}
-
-                    {showPlayControls && cardMode === 'helm' ? (
-                      <>
-                        <div className="order-form card-module">
-                          <span className="label module-title">Order plot</span>
-                          <p className="constraint-line">
-                            Thrust spend {Math.abs(draft.velocityDelta) + totalTurnSteps(draft)}/{shipThrust} · turn cap {maxTurn}{ship.driveDamage > 0 ? ` · drive hits -${ship.driveDamage}` : ''}
-                          </p>
-                          <div className="quick-actions">
-                            <button className="ghost" type="button" onClick={() => updateDraft(ship.id, resetOrderDraft(draft))}>Drift</button>
-                            <button className="ghost" type="button" onClick={() => plotAtFullThrust(ship, shipThrust, draft, shipThrust)}>Max Accel</button>
-                            <button className="ghost" type="button" onClick={() => plotAtFullThrust(ship, shipThrust, draft, -shipThrust)}>Max Decel</button>
-                            <button className="ghost" type="button" onClick={() => applyOrderToOwnedFleet(ship.id)}>Copy Fleet</button>
-                          </div>
-                          <label>
-                            Speed change
-                            <input
-                              type="number"
-                              value={draft.velocityDelta}
-                              onChange={(event) => updateDraft(ship.id, clampDraftForShip(shipThrust, {
-                                ...draft,
-                                velocityDelta: Number(event.target.value),
-                              }, ship.currentVelocity))}
-                            />
-                          </label>
-                          <label>
-                            Turn
-                            <input
-                              type="number"
-                              min="0"
-                              max={maxTurn}
-                              value={totalTurnSteps(draft)}
-                              onChange={(event) => updateDraft(ship.id, clampDraftForShip(shipThrust, {
-                                ...draft,
-                                turnSteps: Number(event.target.value),
-                                turnDirection: draft.turnDirection === 'None' ? 'Starboard' : draft.turnDirection,
-                                turnManeuvers: Number(event.target.value) > 0
-                                  ? [{ direction: draft.turnDirection === 'None' ? 'Starboard' : draft.turnDirection, steps: Number(event.target.value) }]
-                                  : [],
-                              }, ship.currentVelocity))}
-                            />
-                          </label>
-                          <label>
-                            Direction
-                            <select
-                              value={draft.turnDirection}
-                              onChange={(event) => updateDraft(ship.id, clampDraftForShip(shipThrust, {
-                                ...draft,
-                                turnDirection: event.target.value as TurnDirection,
-                                turnManeuvers: event.target.value === 'None' || totalTurnSteps(draft) === 0
-                                  ? []
-                                  : [{ direction: event.target.value as Exclude<TurnDirection, 'None'>, steps: totalTurnSteps(draft) }],
-                              }, ship.currentVelocity))}
-                            >
-                              <option>None</option>
-                              <option>Port</option>
-                              <option>Starboard</option>
-                            </select>
-                          </label>
-                          <div className="turn-sequence" aria-label={`${ship.name} ordered turn sequence`}>
-                            <div>
-                              <span className="label">Sequence</span>
-                              <strong>{formatTurnSequence(draft)}</strong>
-                            </div>
-                            <div className="turn-chips">
-                              {turnManeuversForDraft(draft).map((maneuver, index) => (
-                                <button
-                                  key={`${maneuver.direction}-${index}`}
-                                  className="turn-chip"
-                                  type="button"
-                                  onClick={() => updateDraft(ship.id, turnPatchFromManeuvers(turnManeuversForDraft(draft).filter((_, itemIndex) => itemIndex !== index)))}
-                                  title="Remove this turn"
-                                >
-                                  {maneuver.direction === 'Port' ? 'P' : 'S'}{maneuver.steps}
-                                </button>
-                              ))}
-                            </div>
-                            <div className="quick-actions">
-                              <button
-                                className="ghost"
-                                type="button"
-                                disabled={totalTurnSteps(draft) >= maxTurn}
-                                onClick={() => updateDraft(ship.id, turnPatchFromManeuvers([...turnManeuversForDraft(draft), { direction: 'Port', steps: 1 }]))}
-                              >
-                                Port +1
-                              </button>
-                              <button
-                                className="ghost"
-                                type="button"
-                                disabled={totalTurnSteps(draft) >= maxTurn}
-                                onClick={() => updateDraft(ship.id, turnPatchFromManeuvers([...turnManeuversForDraft(draft), { direction: 'Starboard', steps: 1 }]))}
-                              >
-                                Starboard +1
-                              </button>
-                              <button className="ghost" type="button" onClick={() => updateDraft(ship.id, turnPatchFromManeuvers([]))}>Clear Turns</button>
-                            </div>
-                          </div>
-                          {/* Each in its own phase: Reveal was on offer while orders were still being written,
-                              and the server could only refuse it (playtest m23). */}
-                          {snapshot.phase === 'OrderEntry'
-                            ? <button onClick={() => run(() => commit(ship))} disabled={busy}>Lock</button>
-                            : null}
-                          {['OrdersLocked', 'Reveal'].includes(snapshot.phase) && status?.isCommitted && !status.isRevealed
-                            ? <button onClick={() => run(() => reveal(ship))} disabled={busy}>Reveal</button>
-                            : null}
-                        </div>
-                      </>
-                    ) : null}
-
-                    {showPlayControls && cardMode === 'fire' ? (
-                      <>
-                        <FiringConsole
-                          ship={ship}
-                          ships={snapshot.ships}
-                          ownedShipIds={ownedShipIds}
-                          draft={firingDraft}
-                          phase={snapshot.phase}
-                          rules={snapshot.rules}
-                          firingResults={snapshot.firingResults}
-                          onChange={(patch) => updateFiringDraft(ship.id, { ...firingDraft, ...patch })}
-                          onFire={() => run(() => fireWeapon(ship, firingDraft))}
-                          volleyOpen={snapshot.firingShipId === ship.id}
-                          snapshotVersion={snapshot.version}
-                          onFiringSolution={firingSolution}
-                          canEndFire={snapshot.firingParticipantId === session.participantId && !(snapshot.activatedShipIds ?? []).includes(ship.id)}
-                          onCeaseFire={() => run(() => ceaseFire(ship))}
-                        />
-                      </>
-                    ) : null}
-
-                    {showPlayControls && cardMode === 'damage' ? (
-                      <>
-                        <div className="damage-grid card-module" aria-label={`${ship.name} damage controls`}>
-                          <span className="label module-title">Damage control</span>
-                          {/* Every one of these reads the ship's current damage and writes it plus
-                              one. Three fast taps that all read the same pre-update value would
-                              record one hit, so each goes through the guard like Fire does. */}
-                          <DamageControl
-                            label="Hull"
-                            value={ship.hullDamage}
-                            max={ship.hullMax}
-                            rows={ship.hullRows}
-                            disabled={busy}
-                            onChange={(value) => run(() => updateDamage(ship, { hullDamage: value }))}
-                          />
-                          <DamageControl
-                            label="Armor"
-                            value={ship.armorDamage}
-                            max={ship.armorMax}
-                            disabled={busy}
-                            onChange={(value) => run(() => updateDamage(ship, { armorDamage: value }))}
-                          />
-                          <DamageControl
-                            label="Firecon"
-                            value={ship.fireControlDamage}
-                            max={ship.fireControlMax ?? 1}
-                            disabled={busy}
-                            onChange={(value) => run(() => updateDamage(ship, { fireControlDamage: value }))}
-                          />
-                          <DamageControl
-                            label="Drive"
-                            value={ship.driveDamage}
-                            max={ship.thrustRating}
-                            disabled={busy}
-                            onChange={(value) => run(() => updateDamage(ship, { driveDamage: value }))}
-                          />
-                          <DamageControl
-                            label="Weapons"
-                            value={ship.weaponDamage}
-                            max={ship.weapons?.length ?? 0}
-                            disabled={busy}
-                            onChange={(value) => run(() => updateDamage(ship, { weaponDamage: value }))}
-                          />
-                          <div className="quick-actions damage-actions">
-                            {['OrderEntry', 'OrdersLocked'].includes(snapshot.phase) ? <button className="ghost" type="button" disabled={busy} onClick={() => run(() => repairAll(ship))}>Repair</button> : null}
-                            <button className="ghost" type="button" disabled={busy} onClick={() => run(() => updateDamage(ship, { fireControlDamage: ship.fireControlDamage + 1 }))}>Firecon Hit</button>
-                            <button className="ghost" type="button" disabled={busy} onClick={() => run(() => updateDamage(ship, { driveDamage: ship.driveDamage + 1 }))}>Drive Hit</button>
-                            <button className="ghost" type="button" disabled={busy} onClick={() => run(() => updateDamage(ship, { weaponDamage: ship.weaponDamage + 1 }))}>Weapon Hit</button>
-                            <button className="ghost" type="button" disabled={busy} onClick={() => run(() => updateDamage(ship, { fireControlDamage: 0, driveDamage: 0, weaponDamage: 0 }))}>Systems Up</button>
-                            <button
-                              className="ghost"
-                              type="button"
-                              onClick={() => {
-                                // Sits in a row of ordinary damage buttons and writes the hull
-                                // straight to its maximum. A mis-tap kills a ship outright, and
-                                // the single-slot undo is gone the moment anything else is
-                                // recorded.
-                                if (window.confirm(`Mark ${ship.name} destroyed? This fills its hull damage.`)) {
-                                  run(() => updateDamage(ship, { hullDamage: ship.hullMax }));
-                                }
-                              }}
-                            >Destroy</button>
-                            <button className="ghost" type="button" disabled={!damageUndo || busy} onClick={() => run(undoLastDamage)}>Undo Damage</button>
-                          </div>
-                        </div>
-                        {snapshot.phase === 'OrderEntry' || snapshot.phase === 'OrdersLocked' ? (
-                          <DamageControlPanel
-                            ship={ship}
-                            rules={snapshot.rules}
-                            onRepair={(jobs) => run(() => attemptRepairs(ship, jobs))}
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
                     {!canEdit ? (
                       <div className="damage-grid card-module">
                         <span className="label module-title">Damage report</span>
@@ -1832,59 +1651,8 @@ function App() {
               })}
             </div>
             ) : null}
-            {activeView === 'map' && snapshot ? (
-              <PlayMap
-                snapshot={snapshot}
-                ownedShipIds={visibleOwnedShipIds}
-                ownerParticipantId={publicMode ? undefined : session.participantId}
-                drafts={drafts}
-                firingDrafts={firingDrafts}
-                phase={snapshot.phase}
-                focusedShipId={mapFocusShipId}
-                onFocus={setMapFocusShipId}
-                onDraftChange={(ship, patch) => {
-                  updateDraft(ship.id, patch);
-                  setMessage(`${ship.name} map plot: ${formatTurnSequence({ ...draftFor(ship.id, drafts), ...patch })}.`);
-                }}
-                onFiringDraftChange={(ship, draft) => updateFiringDraft(ship.id, draft)}
-                // The same controls as the ship card, so the same guard: the map's Fire button
-                // was the one place a double tap could fire a weapon twice.
-                busy={busy}
-                onFighterOps={(ship, patch) => run(() => updateFighterOperations(ship, patch))}
-                onCreateOrdnance={(ship, patch) => run(() => createOrdnanceMarker(ship, patch))}
-                onUpdateOrdnance={(marker, patch) => run(() => updateOrdnanceMarker(marker, patch))}
-                onRemoveOrdnance={(marker) => run(() => removeOrdnanceMarker(marker))}
-                onPreviewOrder={previewOrder}
-                onFiringSolution={firingSolution}
-                onFire={(ship, draft) => run(() => fireWeapon(ship, draft))}
-                onFlyFighters={(ship, x, y) => run(() => moveFighterGroup(ship, x, y))}
-                onCeaseFire={(ship) => run(() => ceaseFire(ship))}
-              />
-            ) : null}
-            {activeView === 'log' ? (
-            <section className="match-log" aria-label="Match log">
-              <div className="section-head compact">
-                <div>
-                  <span className="label">After action log</span>
-                  <h3>Battle record</h3>
-                </div>
-                <div className="log-actions">
-                  <button className="ghost" onClick={() => exportAfterAction('md')}>MD</button>
-                  <button className="ghost" onClick={() => exportAfterAction('csv')}>CSV</button>
-                  <button className="ghost" onClick={() => exportAfterAction('json')}>JSON</button>
-                </div>
-              </div>
-              <Suspense fallback={<p className="constraint-line">Loading the log…</p>}>
-                <BattleLog entries={recentLog} />
-              </Suspense>
-              {logHiddenCount > 0 ? (
-                <p className="log-truncated">
-                  Showing the most recent {recentLog.length} of {(snapshot?.matchLog ?? []).length} entries.
-                  Export the log for the full after-action record.
-                </p>
-              ) : null}
-            </section>
-            ) : null}
+            {activeView === 'map' && snapshot ? playMapView : null}
+            {activeView === 'log' ? logView : null}
           </section>
         </div>
       ) : null}

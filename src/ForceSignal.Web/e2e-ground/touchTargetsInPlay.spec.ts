@@ -23,15 +23,43 @@ for (const [width, height, device] of [[390, 844, 'phone'], [844, 390, 'phone he
 
     test('a Full Thrust match in order entry has nothing too small to hit', async ({ page, request }) => {
       await openSeededMatch(page, request);
-      await expect(page.locator('article.ship-card').first()).toBeVisible();
+      // Orders is the first tab: its rows, the fleet table and the helm sheet are the plotting targets.
       const found = new Set(await smallTargets(page));
-      await page.getByRole('button', { name: 'Fire', exact: true }).first().click();
+      await page.getByRole('button', { name: /^Plot / }).first().click();
       for (const target of await smallTargets(page)) found.add(target);
-      await page.getByRole('button', { name: 'Damage', exact: true }).first().click();
+      await page.getByRole('button', { name: 'Close helm' }).click();
+      // The Ships tab: the focused card's damage entry is open there (it was the card's Damage tab).
+      await page.getByRole('button', { name: 'Ships', exact: true }).click();
+      await expect(page.locator('article.ship-card').first()).toBeVisible();
+      await expect(page.locator('.damage-grid').first()).toBeVisible();
       for (const target of await smallTargets(page)) found.add(target);
       await page.getByRole('button', { name: 'Play Map', exact: true }).click();
       for (const target of await smallTargets(page)) found.add(target);
       expect([...found]).toEqual([]);
+    });
+
+    test('the Fire tab during firing has nothing too small to hit', async ({ page, request, browser }) => {
+      const { guest } = await openSeededMatch(page, request);
+      const other = await browser.newContext({ viewport: { width, height }, hasTouch: true });
+      const red = await other.newPage();
+      await red.addInitScript((stored) => {
+        if (!sessionStorage.getItem('seeded')) {
+          localStorage.setItem('forcesignal.session', stored);
+          sessionStorage.setItem('seeded', '1');
+        }
+      }, JSON.stringify({ matchId: guest.matchId, participantId: guest.participantId, participantToken: guest.participantToken, joinCode: guest.joinCode }));
+      await red.goto('/');
+      for (const device of [page, red]) {
+        await device.getByRole('button', { name: /^Lock Fleet Orders/ }).click();
+      }
+      // Reveal and movement resolve on their own; whoever fires first sees the console.
+      const shooter = await Promise.race([
+        page.getByText('Your shot').first().waitFor({ timeout: 30000 }).then(() => page).catch(() => new Promise<typeof page>(() => undefined)),
+        red.getByText('Your shot').first().waitFor({ timeout: 30000 }).then(() => red).catch(() => new Promise<typeof red>(() => undefined)),
+      ]);
+      await expect(shooter.getByRole('button', { name: 'Fire', exact: true }).first()).toBeVisible();
+      expect(await smallTargets(shooter)).toEqual([]);
+      await other.close();
     });
   });
 }

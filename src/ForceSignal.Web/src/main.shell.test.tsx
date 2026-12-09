@@ -163,7 +163,8 @@ async function mountGame(phase = 'FleetSetup', battleOver = false) {
   document.body.innerHTML = '<div id="app"></div>';
   await import('./main.tsx');
   if (phase === 'FleetSetup') await screen.findByLabelText('Setup board');
-  else await screen.findByText('Blue One');
+  await screen.findByTestId('app-header');
+  await waitFor(() => expect(window.location.hash).toBe(battleOver ? '#/debrief' : phase === 'FleetSetup' ? '#/setup' : '#/play'));
 }
 function button(name: string) { return screen.getByText(name, { selector: 'button' }); }
 function openMenu() { fireEvent.click(button('Menu')); }

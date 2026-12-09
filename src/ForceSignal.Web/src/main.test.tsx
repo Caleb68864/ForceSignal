@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchSnapshot, Session } from './types.ts';
@@ -87,6 +87,13 @@ vi.mock('react-dom/client', async (importActual) => {
 // the worst case, since it names every element before giving up: about 300 ms each on this board.
 function getButton(name: string) {
   return screen.getByText(name, { selector: 'button' });
+}
+
+async function openPlayTab(name: string) {
+  const nav = await screen.findByLabelText('Battle views', { selector: 'nav.play-tabs' });
+  fireEvent.click(within(nav).getByText(name, { selector: 'button' }));
+  const expectedTab = name === 'Ships' ? 'ships' : name.toLowerCase();
+  await waitFor(() => expect(document.querySelector('.play-screen')?.getAttribute('data-tab')).toBe(expectedTab));
 }
 
 async function findButton(name: string) {
@@ -730,6 +737,10 @@ describe('the end of a battle (playtest M1)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
+    await openPlayTab('Ships');
+    const opposing = await screen.findByLabelText('Opposing ships');
+    fireEvent.click(within(opposing).getByText('Focus', { selector: 'button' }));
+
     const report = (await screen.findByText('Damage report')).parentElement as HTMLElement;
     expect(report.textContent).toContain('Firecon0/1');
     expect(report.textContent).toContain('Weapons0/0');
@@ -747,6 +758,7 @@ describe('the end of a battle (playtest M1)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
+    fireEvent.click(await screen.findByLabelText('Plot Valiant'));
     fireEvent.click(await findButton('Starboard +1'));
     fireEvent.click(await findButton('Max Accel'));
 
@@ -763,10 +775,11 @@ describe('the end of a battle (playtest M1)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
+    await openPlayTab('Ships');
     await waitFor(() => expect(document.querySelectorAll('article.ship-card h3').length).toBe(2));
     const titles = [...document.querySelectorAll('article.ship-card h3')].map((title) => title.textContent);
     expect(titles[0]).toBe('Valiant');
-    expect(await findButton('Lock')).toBeTruthy();
+    expect(await screen.findByText(/^Lock Fleet Orders/, { selector: 'button' })).toBeTruthy();
     expect(screen.queryByText('Reveal', { selector: 'button' })).toBeNull();
   });
 
@@ -780,8 +793,9 @@ describe('the end of a battle (playtest M1)', () => {
     await import('./main.tsx');
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
-    fireEvent.click(await findButton('Log'));
+    await openPlayTab('Log');
 
+    await waitFor(() => expect(document.querySelector('.play-screen')?.getAttribute('data-tab')).toBe('log'));
     await screen.findByLabelText('Battle record entries');
     expect(document.querySelectorAll('.log-list > li')).toHaveLength(1);
   });
@@ -799,13 +813,13 @@ describe('the end of a battle (playtest M1)', () => {
     await screen.findByText('Created room ALPHA.');
     post.mockClear();
 
-    fireEvent.click((await screen.findAllByText('Lock Fleet Orders', { selector: 'button' }))[0]);
+    fireEvent.click(await screen.findByText(/^Lock Fleet Orders/, { selector: 'button' }));
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('2 of your 2 ships have no order plotted'));
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('plots every ship from one table, a row a ship (design suggestion 2)', async () => {
+  it('plots every ship from its order row (design suggestion 2)', async () => {
     post.mockResolvedValue(session('ALPHA'));
     const board = inPlay(2);
     const blueTwo = { ...board.ships[0], id: 'ship-blue-2', name: 'Vigilant' };
@@ -815,17 +829,20 @@ describe('the end of a battle (playtest M1)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
-    const table = await screen.findByLabelText('Fleet orders');
-    fireEvent.click(screen.getByLabelText('Turn Valiant to starboard'));
-    fireEvent.click(screen.getByLabelText('Speed up Valiant'));
-    const valiantRow = screen.getByText('Valiant', { selector: 'th' }).closest('tr') as HTMLElement;
+    fireEvent.click(await screen.findByLabelText('Plot Valiant'));
+    fireEvent.click(await screen.findByText('Starboard +1'));
+    fireEvent.change(screen.getByLabelText('Speed change'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByLabelText('Close helm'));
+    const valiantRow = screen.getByLabelText('Plot Valiant');
     expect(valiantRow.textContent).toContain('+1');
     expect(valiantRow.textContent).toMatch(/S1/);
 
-    fireEvent.click(screen.getByLabelText("Give every ship Valiant's order"));
-    const vigilantRow = screen.getByText('Vigilant', { selector: 'th' }).closest('tr') as HTMLElement;
+    fireEvent.click(await screen.findByLabelText('Plot Vigilant'));
+    fireEvent.click(await screen.findByText('Starboard +1'));
+    fireEvent.change(screen.getByLabelText('Speed change'), { target: { value: '1' } });
+    fireEvent.click(await screen.findByLabelText('Close helm'));
+    const vigilantRow = screen.getByLabelText('Plot Vigilant');
     await waitFor(() => expect(vigilantRow.textContent).toMatch(/S1/));
-    expect(table).toBeTruthy();
   });
 
   it('offers Duplicate only while fleets are built, and repairs only between turns (second playtest pass)', async () => {
@@ -835,10 +852,11 @@ describe('the end of a battle (playtest M1)', () => {
     await import('./main.tsx');
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
+    await openPlayTab('Ships');
     await waitFor(() => expect(document.querySelectorAll('article.ship-card').length).toBe(2));
 
     expect(screen.queryByText('Duplicate', { selector: 'button' })).toBeNull();
-    expect(screen.queryByText('Repair All', { selector: 'button' })).toBeNull();
+    expect(screen.queryByText('Repair', { selector: 'button' })).toBeNull();
   });
 
   it('puts the fleet orders table away once plotting is declared closed', async () => {
@@ -851,6 +869,7 @@ describe('the end of a battle (playtest M1)', () => {
     await import('./main.tsx');
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
+    await openPlayTab('Ships');
     await waitFor(() => expect(document.querySelectorAll('article.ship-card').length).toBe(3));
 
     expect(screen.queryByLabelText('Fleet orders')).toBeNull();
@@ -858,12 +877,15 @@ describe('the end of a battle (playtest M1)', () => {
 
   it('marks a wreck out of action rather than awaiting orders', async () => {
     post.mockResolvedValue(session('ALPHA'));
-    get.mockResolvedValue(inPlay(2));
+    const board = inPlay(2);
+    get.mockResolvedValue({ ...board, ships: board.ships.map((ship) => ship.name === 'Mark' ? { ...ship, isDestroyed: true } : ship) });
 
     await import('./main.tsx');
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
-
+    await openPlayTab('Ships');
+    const opposing = await screen.findByLabelText('Opposing ships');
+    fireEvent.click(within(opposing).getByText('Focus', { selector: 'button' }));
     expect(await screen.findByText('Out of action')).toBeTruthy();
   });
 });

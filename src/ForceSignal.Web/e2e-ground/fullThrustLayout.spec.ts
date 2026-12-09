@@ -100,6 +100,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
 
 test('the header\'s buttons keep their words on one line, and the status reads as a status (playtest p5)', async ({ page, request }) => {
   await openSeededMatch(page, request);
+  await page.getByRole('button', { name: 'Ships', exact: true }).click();
   await expect(page.locator('article.ship-card').first()).toBeVisible();
 
   const wrapped = await page.locator('.app-header button').evaluateAll((buttons) => buttons.filter((button) => {

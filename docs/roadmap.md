@@ -21,6 +21,45 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
+## Workflow redesign, Phase 4: the Full Thrust play screens (`luna/2026-12-08-redesign-p4`, 2026-12-08)
+
+This queue built the Full Thrust play screen with a phase tab, Play Map, Ships and Log bottom tabs; Orders, Fire and Ships screens; the helm sheet; and the debrief screen with Play again. Setup and the ground games belong to other phases.
+
+**Decisions (owner).**
+
+- **D3:** Built earlier and unchanged. Consequence: reveal and movement remain automatic, and either player may advance after firing finishes; ending firing early stays host only.
+- **A shot is not undoable.** Consequence: there is no shot undo, while the existing single-slot damage undo stays.
+- **Debrief reports what happened and says the rulebook decides.** Consequence: the app shows the server's message and counts, and never computes a winner.
+- **No rule numbers are shipped or defaulted.** Consequence: this queue adds no rules values.
+- **Play again restores original profiles without damage.** Consequence: the player's fleets are re-added with no damage state to a new match using the same rules profile, table and points limit.
+
+**Work packages.**
+
+| WP | What | Specs | Status | Notes |
+|---|---|---:|---|---|
+| 4.1 | Play layout | 60, 70, 72, 74–78 | done | Reports are complete and the play tabs and main wiring exist. |
+| 4.2 | Orders | 61, 65–67, 72, 74–78 | done | The bar uses `Lock Fleet Orders (n of m plotted)` and `Unlock and change`; orders open the helm sheet. |
+| 4.3 | Fire | 62, 65, 68, 72, 74–78 | done | Reuses `FiringConsole` unchanged, so `Done Firing` / `Hold Fire` keep their names. |
+| 4.4 | Ships and waiting | 69, 72, 74–78 | done | Ships screen exists and is wired into the play shell. |
+| 4.5 | Debrief and play again | 63, 64, 71, 73, 76–78 | done | Opening placements are recorded on the device (`lib/rematch.ts`) because the snapshot does not keep them. |
+
+**Bundle.** `entry 132 / 147 kB gzip · lazy 186.7 / 164 kB gzip (26 chunks)`. The build succeeds; the lazy bundle exceeds its budget by 22.7 kB gzip and `check:bundle` exits nonzero. Spec 78 reports this to the owner; the budget script was not changed.
+
+**Not verified.** Component and app tests use jsdom with mocked API calls. No Playwright test or real two-phone run was performed by the queue. Browser layout, screen-reader and device behavior remain unverified.
+
+**Found and left.**
+
+- `style.css` still holds the dead `.battle-over` rules.
+- The helm sheet closes on browser back through its own history entry rather than a hash sheet; `lib/screen.ts` has no `helm` sheet.
+- The old workspace in `main.tsx` is now FleetSetup only; Phase 3 replaces it.
+- Play again start positions come from this device's record of turn 1 and are unknown on a device that joined later.
+- Spec 78's lazy bundle is 186.7 kB gzip against the 164 kB budget; its owner must decide whether to move the budget or trim further.
+- Spec 60's closing rerun reported a TypeScript failure in `lib/debriefModel.test.ts` from an incomplete `FiringResult` fixture, after its focused run had passed; the report attributes it to an unowned file.
+- Spec 71 scoped its no-winner test to the server message and side summaries because the required rulebook note itself says “who won.”
+
+**Next.** Phase 5 gives the ground games their own play and debrief screens on the same shell.
+
+
 ## Workflow redesign, Phase 3: the Full Thrust setup board (`luna/2026-12-08-redesign-p3`, 2026-12-08)
 
 This queue built the Full Thrust setup board with four cards and full-screen sheets, a four-step ship editor, Ready and Start battle with the lock line in the action bar, a one-row header, and removed dead CSS. The other phases' bodies are untouched; Phases 4 and 5 replace them.

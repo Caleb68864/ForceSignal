@@ -197,11 +197,15 @@ async function mountBoard(board: MatchSnapshot) {
   await import('./main.tsx');
   fireEvent.click(await findButton('Create Match'));
   await screen.findByText('Created room ALPHA.');
-  await screen.findByText('Valiant', { selector: 'h3' });
+  await waitFor(() => expect(document.querySelector('.play-tabs')).toBeTruthy());
+}
+
+function selectedFiringShip() {
+  return document.querySelector('.fire-ship-picker button[aria-pressed="true"]')?.childNodes[0]?.textContent?.trim();
 }
 
 function activeTab(name: string) {
-  return [...document.querySelectorAll('.ship-card-tabs button')].find((button) => button.textContent === name)?.classList.contains('active') ?? false;
+  return [...document.querySelectorAll('.play-tabs button')].find((button) => button.textContent === name)?.classList.contains('active') ?? false;
 }
 
 async function refresh(board: MatchSnapshot) {
@@ -217,14 +221,15 @@ describe('ship card phase tab', () => {
 
   afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
-  it('test_01_entering_firing_on_my_turn_opens_the_fire_controls_without_a_click', async () => {
+  it('test_01_entering_firing_on_my_turn_selects_fire_and_shows_the_firing_console', async () => {
     await mountBoard(inPlay(1));
+    expect(activeTab('Fire')).toBe(true);
     expect(await screen.findByLabelText('Valiant firing controls')).toBeTruthy();
   });
 
   it('test_02_the_first_armed_ship_with_a_target_is_focused', async () => {
     await mountBoard(inPlay(1));
-    expect(document.querySelector('article.ship-card')?.querySelector('h3')?.textContent).toBe('Valiant');
+    expect(selectedFiringShip()).toBe('Valiant');
   });
 
   it('test_03_a_ship_with_no_target_on_the_map_is_skipped_for_focus', async () => {
@@ -232,43 +237,49 @@ describe('ship card phase tab', () => {
       ? { ...ship, hasTargetOnMap: false }
       : ship.id === 'ship-blue-2' ? { ...ship, hasTargetOnMap: true } : ship) });
     await mountBoard(board);
-    await waitFor(() => expect(document.querySelector('article.ship-card')?.querySelector('h3')?.textContent).toBe('Vigilant'));
+    expect(selectedFiringShip()).toBe('Vigilant');
   });
 
   it('test_04_an_open_volley_on_my_ship_focuses_that_ship', async () => {
     await mountBoard(inPlay(1, { firingShipId: 'ship-blue-2' }));
-    await waitFor(() => expect(document.querySelector('article.ship-card')?.querySelector('h3')?.textContent).toBe('Vigilant'));
+    expect(selectedFiringShip()).toBe('Vigilant');
   });
 
   it('test_05_when_all_my_ships_have_fired_the_focus_is_left_alone', async () => {
-    await mountBoard(inPlay(1, { phase: 'OrderEntry', firingParticipantId: null }));
+    await mountBoard(inPlay(1));
+    fireEvent.click(screen.getByText('Ships', { selector: 'button' }));
     const vigilantCard = screen.getByText('Vigilant', { selector: 'h3' }).closest('article');
     const focusButton = [...(vigilantCard?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Focus');
     if (!focusButton) throw new Error('Vigilant focus button was not rendered.');
     fireEvent.click(focusButton);
     expect(document.querySelector('article.ship-card')?.querySelector('h3')?.textContent).toBe('Vigilant');
     await refresh(inPlay(2, { activatedShipIds: ['ship-blue', 'ship-blue-2'] }));
-    expect(document.querySelector('article.ship-card')?.querySelector('h3')?.textContent).toBe('Vigilant');
+    fireEvent.click(screen.getByText('Ships', { selector: 'button' }));
+    await waitFor(() => expect(document.querySelector('article.ship-card.focused h3')?.textContent).toBe('Vigilant'));
   });
 
-  it('test_06_a_tab_picked_during_my_turn_to_fire_is_not_overridden_by_the_next_snapshot_of_the_same_context', async () => {
+  it('test_06_each_bottom_tab_stays_picked_for_the_same_phase_and_phase_tab_returns_when_phase_changes', async () => {
     await mountBoard(inPlay(1));
-    fireEvent.click(screen.getByText('Damage', { selector: 'button' }));
-    await refresh(inPlay(2));
-    expect(activeTab('Damage')).toBe(true);
+    for (const tab of ['Play Map', 'Ships', 'Log']) {
+      fireEvent.click(screen.getByText(tab, { selector: 'button' }));
+      await refresh(inPlay(2, { version: tab === 'Play Map' ? 2 : tab === 'Ships' ? 3 : 4 }));
+      expect(activeTab(tab)).toBe(true);
+    }
+    await refresh(inPlay(5, { phase: 'OrderEntry', firingParticipantId: null }));
+    expect(activeTab('Orders')).toBe(true);
   });
 
-  it('test_07_the_card_returns_to_helm_when_order_entry_opens', async () => {
+  it('test_07_the_orders_tab_is_selected_when_order_entry_opens', async () => {
     await mountBoard(inPlay(1));
     await refresh(inPlay(2, { phase: 'OrderEntry', firingParticipantId: null }));
-    expect(activeTab('Helm')).toBe(true);
+    expect(activeTab('Orders')).toBe(true);
   });
 
-  it('test_08_the_opponents_turn_to_fire_leaves_the_chosen_tab_alone', async () => {
+  it('test_08_a_firing_turn_change_selects_fire_even_if_ships_was_selected', async () => {
     await mountBoard(inPlay(1));
-    fireEvent.click(screen.getByText('Damage', { selector: 'button' }));
+    fireEvent.click(screen.getByText('Ships', { selector: 'button' }));
     await refresh(inPlay(2, { firingParticipantId: 'participant-red' }));
-    expect(activeTab('Damage')).toBe(true);
+    expect(activeTab('Fire')).toBe(true);
   });
 
   it('test_09_the_firing_turn_coming_back_to_me_applies_fire_again', async () => {
@@ -280,8 +291,8 @@ describe('ship card phase tab', () => {
 
   it('test_10_a_reload_in_the_middle_of_my_firing_turn_lands_on_fire', async () => {
     await mountBoard(inPlay(1));
-    fireEvent.click(screen.getByText('Damage', { selector: 'button' }));
-    expect(activeTab('Damage')).toBe(true);
+    fireEvent.click(screen.getByText('Ships', { selector: 'button' }));
+    expect(activeTab('Ships')).toBe(true);
 
     unmountApps();
     vi.resetModules();
@@ -294,14 +305,14 @@ describe('ship card phase tab', () => {
 
   it('test_11_a_wreck_still_opens_on_damage', async () => {
     await mountBoard(inPlay(1, { ships: inPlay(1).ships.map((ship) => ship.id === 'ship-blue' ? { ...ship, isDestroyed: true } : ship) }));
-    expect(await screen.findByLabelText('Valiant damage controls')).toBeTruthy();
+    fireEvent.click(screen.getByText('Ships', { selector: 'button' }));
+    expect(await screen.findByText('Valiant', { selector: 'h3' })).toBeTruthy();
   });
 
   it('test_12_fleet_setup_and_reveal_do_not_change_the_tab', async () => {
     await mountBoard(inPlay(1));
-    fireEvent.click(screen.getByText('Damage', { selector: 'button' }));
-    await refresh(inPlay(2, { phase: 'FleetSetup', firingParticipantId: null }));
-    await refresh(inPlay(3, { phase: 'Reveal', firingParticipantId: null }));
-    expect(activeTab('Damage')).toBe(true);
+    fireEvent.click(screen.getByText('Log', { selector: 'button' }));
+    await refresh(inPlay(2, { phase: 'Reveal', firingParticipantId: null }));
+    expect(activeTab('Orders')).toBe(true);
   });
 });

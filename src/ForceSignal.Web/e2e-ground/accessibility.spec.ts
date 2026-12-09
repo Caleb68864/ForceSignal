@@ -41,6 +41,7 @@ for (const [width, height, device] of sizes) {
 
     test('a Full Thrust match: ships, map and log', async ({ page, request }) => {
       await openSeededMatch(page, request);
+      await page.getByRole('button', { name: 'Ships', exact: true }).click();
       await expect(page.locator('article.ship-card').first()).toBeVisible();
       expect(await violations(page)).toEqual([]);
       await page.getByRole('button', { name: 'Play Map', exact: true }).click();

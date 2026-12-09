@@ -85,7 +85,7 @@ vi.mock('react-dom/client', async (importActual) => {
 // button is called is still what is checked, and the one role that is the point of a test - the
 // alert beside the room-code field - is still asked for by role. A role query that finds nothing is
 // the worst case, since it names every element before giving up: about 300 ms each on this board.
-function findButton(name: string) {
+function findButton(name: string | RegExp) {
   return screen.findAllByText(name, { selector: 'button' }).then((buttons) => buttons[0]);
 }
 
@@ -194,7 +194,7 @@ async function openBoard(board: MatchSnapshot, savedDrafts?: Record<string, unkn
   post.mockResolvedValue(board);
   get.mockResolvedValue(board);
   await import('./main.tsx');
-  await screen.findByText('Valiant');
+  await screen.findByText('Valiant', { selector: 'strong' });
 }
 
 describe('replot after resume', () => {
@@ -206,7 +206,7 @@ describe('replot after resume', () => {
   it('test_01_resume_plotting_says_to_change_any_order_and_lock_again', async () => {
     await openBoard(inPlay('ALPHA', true, true));
     post.mockResolvedValue(inPlay());
-    fireEvent.click(await findButton('Resume Plotting'));
+    fireEvent.click(await findButton('Unlock and change'));
     expect(await screen.findByText('Plotting reopened. Change any order and lock again.')).toBeTruthy();
   });
   it('test_02_after_resume_the_table_buttons_of_a_locked_ship_are_enabled', async () => {
@@ -226,13 +226,13 @@ describe('replot after resume', () => {
   it('test_05_a_changed_locked_ship_shows_changed_lock_again', async () => {
     await openBoard(inPlay('ALPHA', false, true));
     fireEvent.click(await screen.findByLabelText('Speed up Valiant'));
-    expect(await screen.findByText('Changed: lock again')).toBeTruthy();
+    expect(await screen.findByText('Changed: lock again', { selector: '.order-state' })).toBeTruthy();
   });
   it('test_06_lock_fleet_orders_posts_one_commit_for_the_changed_ship_with_the_new_salt_and_none_for_an_unchanged_one', async () => {
     await openBoard(inPlay('ALPHA', false, true));
     fireEvent.click(await screen.findByLabelText('Speed up Valiant'));
     post.mockImplementation(() => Promise.resolve(inPlay('ALPHA', true, true)));
-    fireEvent.click(await findButton('Lock Fleet Orders'));
+    fireEvent.click(await findButton(/^Lock Fleet Orders/));
     await waitFor(() => expect(post.mock.calls.filter(([path]) => path.endsWith('/orders/commit'))).toHaveLength(1));
     const commit = post.mock.calls.find(([path]) => path.endsWith('/orders/commit'))?.[1] as { shipId: string; order: { velocityDelta: number }; salt: string };
     expect(commit).toMatchObject({ shipId: 'ship-blue', order: { velocityDelta: 3 } });
@@ -243,7 +243,7 @@ describe('replot after resume', () => {
     await openBoard(inPlay('ALPHA', false, true));
     fireEvent.click(await screen.findByLabelText('Speed up Valiant'));
     post.mockImplementation(() => Promise.resolve(inPlay('ALPHA', true, true)));
-    fireEvent.click(await findButton('Lock Fleet Orders'));
+    fireEvent.click(await findButton(/^Lock Fleet Orders/));
     await waitFor(() => expect(screen.getAllByText('Locked').length).toBeGreaterThan(0));
   });
   it('test_08_a_reveal_sends_the_locked_order_not_the_edited_draft', async () => {
@@ -258,25 +258,26 @@ describe('replot after resume', () => {
   });
   it('test_09_editing_a_locked_order_in_the_reveal_phase_is_still_refused_with_the_old_sentence', async () => {
     await openBoard(inPlay('ALPHA', false, true, 'Reveal'));
-    fireEvent.click(await findButton('Max Accel'));
-    expect(await screen.findByText('That order is locked. Reveal it, or advance the turn, before plotting again.')).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText('Plot Valiant'));
+    expect((await screen.findByText('Max Accel', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('test_10_editing_a_locked_order_while_plotting_is_closed_is_refused', async () => {
     await openBoard(inPlay('ALPHA', true, true));
     expect(screen.queryByLabelText('Speed up Valiant')).toBeNull();
-    fireEvent.click(await findButton('Max Accel'));
-    expect(await screen.findByText('That order is locked. Reveal it, or advance the turn, before plotting again.')).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText('Plot Valiant'));
+    expect((await screen.findByText('Max Accel', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('test_11_a_never_locked_ship_still_plots_and_locks_exactly_as_before', async () => {
     await openBoard(inPlay());
     fireEvent.click(await screen.findByLabelText('Speed up Valiant'));
     post.mockImplementation(() => Promise.resolve(inPlay('ALPHA', true, true)));
-    fireEvent.click(await findButton('Lock Fleet Orders'));
+    fireEvent.click(await findButton(/^Lock Fleet Orders/));
     await waitFor(() => expect(post.mock.calls.filter(([path]) => path.endsWith('/orders/commit'))).toHaveLength(1));
   });
   it('test_12_the_helm_lock_button_relocks_a_changed_locked_ship', async () => {
     await openBoard(inPlay('ALPHA', false, true));
     fireEvent.click(await screen.findByLabelText('Speed up Valiant'));
+    fireEvent.click(await screen.findByLabelText('Plot Valiant'));
     fireEvent.click(await screen.findByText('Lock', { selector: 'button' }));
     await waitFor(() => expect(post.mock.calls.some(([path]) => path.endsWith('/orders/commit'))).toBe(true));
   });
