@@ -88,15 +88,46 @@ describe('fleet setup', () => {
     expect(shipWarnings(snapshot)).toEqual(['A has no weapons.', 'A has hull 0.', 'A has thrust 0.']);
   });
 
+  it('test_41_the_host_with_blank_rules_is_told_to_open_rules_numbers_on_the_board', () => {
+    expect(nextStep(table({ rules: blankRulesProfile }), 'blue').you).toBe('Enter the rules numbers first: open Rules numbers on the board and type your rulebook\'s numbers, then save.');
+  });
+
+  it('test_42_a_guest_with_blank_rules_still_waits_for_the_host', () => {
+    expect(nextStep(table({ rules: blankRulesProfile, ships: [] }), 'red')).toMatchObject({ you: 'Open Your force on the board and add your ships, then press Ready.', waiting: 'Waiting for Blue to set the rules profile.' });
+  });
+
+  it('test_43_no_ships_points_at_your_force_and_ready', () => {
+    expect(nextStep(table({ ships: [] }), 'blue').you).toBe('Open Your force on the board and add your ships, then press Ready.');
+  });
+
+  it('test_44_ships_but_not_ready_says_press_ready', () => {
+    expect(nextStep(table(), 'blue').you).toBe('You have 2 ships. When your force is complete, press Ready.');
+  });
+
+  it('test_45_start_lock_line_is_set_for_a_primary_and_a_secondary_start_and_null_otherwise', () => {
+    const ready = [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })];
+    const line = 'Start battle locks the rules numbers and the table. Ship profiles lock when the first order is locked.';
+    expect(matchCommands(table({ participants: ready }), 'blue').startLockLine).toBe(line);
+    expect(matchCommands(table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red')] }), 'blue').startLockLine).toBe(line);
+    expect(matchCommands(table({ participants: ready }), 'red').startLockLine).toBeNull();
+    expect(matchCommands(table(), 'blue').startLockLine).toBeNull();
+    expect(matchCommands(table({ phase: 'Movement', participants: ready }), 'blue').startLockLine).toBeNull();
+  });
+
+  it('test_46_a_ship_with_hull_zero_does_not_change_the_start_command', () => {
+    const participants = [player('blue', 'Blue', { isReady: true }), player('red', 'Red', { isReady: true })];
+    expect(matchCommands(table({ participants, ships: [ship('b1', 'fb', { hullMax: 0 }), ship('r1', 'fr')] }), 'blue').start).toBe('primary');
+  });
+
   it('sends the host to the rules profile first, and tells the guest who it is waiting on', () => {
     const snapshot = table({ rules: blankRulesProfile, ships: [] });
-    expect(nextStep(snapshot, 'blue')).toMatchObject({ yourMove: true, you: expect.stringContaining('rules profile') });
-    expect(nextStep(snapshot, 'red')).toMatchObject({ you: expect.stringContaining('Add your ships'), waiting: 'Waiting for Blue to set the rules profile.' });
+    expect(nextStep(snapshot, 'blue')).toMatchObject({ yourMove: true, you: expect.stringContaining('Rules numbers on the board') });
+    expect(nextStep(snapshot, 'red')).toMatchObject({ you: expect.stringContaining('Your force on the board'), waiting: 'Waiting for Blue to set the rules profile.' });
   });
 
   it('asks for ships, then for Ready, then names who has not pressed it', () => {
-    expect(nextStep(table({ ships: [] }), 'blue').you).toContain('Add your ships');
-    expect(nextStep(table(), 'blue').you).toBe('You have 2 ships. When your fleet is complete, press Ready.');
+    expect(nextStep(table({ ships: [] }), 'blue').you).toContain('Your force on the board');
+    expect(nextStep(table(), 'blue').you).toBe('You have 2 ships. When your force is complete, press Ready.');
     const ready = table({ participants: [player('blue', 'Blue', { isReady: true }), player('red', 'Red')] });
     expect(nextStep(ready, 'blue')).toEqual({ heading: 'Fleet setup', you: 'You are ready. Tap Not ready to change your fleet.', waiting: 'Waiting for Red to press Ready.', yourMove: false });
   });

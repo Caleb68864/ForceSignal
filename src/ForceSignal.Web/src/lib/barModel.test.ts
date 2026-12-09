@@ -3,7 +3,7 @@ import { barModel, type BarModel } from './barModel.ts';
 import type { MatchCommands } from './nextStep.ts';
 
 const none: MatchCommands = {
-  ready: null, unready: null, start: null, startBlocker: null, startSummary: null, reopenSetup: false,
+  ready: null, unready: null, start: null, startBlocker: null, startLockLine: null, startSummary: null, reopenSetup: false,
   lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null, endBattle: false,
 };
 
@@ -34,9 +34,20 @@ describe('barModel', () => {
   });
 
   it('test_05_a_blocked_start_is_blocked_with_the_blocker_as_the_hint', () => {
-    expect(barModel({ ...none, start: 'secondary', startBlocker: 'Waiting for a player.' }, { phase: 'FleetSetup', ordersComplete: false })).toMatchObject({
+    expect(barModel({ ...none, start: 'secondary', startBlocker: 'Waiting for a player.', startLockLine: 'Start battle locks the rules numbers and the table. Ship profiles lock when the first order is locked.' }, { phase: 'FleetSetup', ordersComplete: false })).toMatchObject({
       primary: { id: 'start', label: 'Start battle', blocked: true }, hint: 'Waiting for a player.',
     });
+  });
+
+  it('test_21_a_primary_start_carries_the_lock_line_as_its_hint', () => {
+    const line = 'Start battle locks the rules numbers and the table. Ship profiles lock when the first order is locked.';
+    expect(barModel({ ...none, start: 'primary', startLockLine: line }, { phase: 'FleetSetup', ordersComplete: false })).toMatchObject({
+      primary: { id: 'start', label: 'Start battle', blocked: false }, hint: line,
+    });
+  });
+
+  it('test_22_a_blocked_start_keeps_its_blocker_not_the_lock_line', () => {
+    expect(barModel({ ...none, start: 'secondary', startBlocker: 'Waiting for a player.', startLockLine: 'Lock line.' }, { phase: 'FleetSetup', ordersComplete: false }).hint).toBe('Waiting for a player.');
   });
 
   it('test_06_lock_reveal_and_advance_primaries', () => {

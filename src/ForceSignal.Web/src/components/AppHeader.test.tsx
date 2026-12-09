@@ -89,4 +89,27 @@ describe('AppHeader', () => {
     expect(header.querySelector('.app-header-system')?.textContent).toBe('Full Thrust');
     expect(header.querySelector('.app-header-title h1')?.textContent).toBe('Battle');
   });
+
+  it('test_11_the_controls_sit_in_one_nowrap_row_and_the_extra_note_is_outside_it', () => {
+    render(<AppHeader title="Battle" onBack={vi.fn()} roomCode="alpha-bravo-charlie-delta-echo" linkState="live" onHelp={vi.fn()} onMenu={vi.fn()}><span>Status</span></AppHeader>);
+    const header = screen.getByTestId('app-header');
+    const row = header.querySelector('.app-header-row');
+    expect(row).toBeTruthy();
+    expect(row?.classList.contains('app-header-row')).toBe(true);
+    expect(row?.querySelectorAll('button, .link-state')).toHaveLength(5);
+    expect(header.querySelector('.app-header-extra')?.parentElement).toBe(header);
+    expect(row?.className).toBe('app-header-row');
+  });
+
+  it('test_12_the_room_chip_carries_the_full_code_as_its_title', () => {
+    const roomCode = 'alpha-bravo-charlie-delta-echo-foxtrot';
+    render(<AppHeader title="Battle" roomCode={roomCode} onRoomChip={vi.fn()} />);
+    expect(screen.getByRole('button', { name: `Room ${roomCode}: show the code and invite link` }).getAttribute('title')).toBe(roomCode);
+  });
+
+  it('test_13_the_help_and_link_controls_keep_their_accessible_names', () => {
+    render(<AppHeader title="Battle" linkState="offline" onHelp={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'How to play' })).toBeTruthy();
+    expect(screen.getByText('Link lost').getAttribute('title')).toBe('Realtime link offline');
+  });
 });

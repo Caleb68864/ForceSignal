@@ -60,15 +60,15 @@ export function nextStep(snapshot: MatchSnapshot, meId: string): NextStep {
       }
 
       if (rulesMissing && isHost) {
-        return { heading, you: 'Set the rules profile first: open Rules profile → Edit numbers and enter your rulebook\'s numbers, then Save & Play Against This.', waiting: null, yourMove: true };
+        return { heading, you: 'Enter the rules numbers first: open Rules numbers on the board and type your rulebook\'s numbers, then save.', waiting: null, yourMove: true };
       }
 
       const hostNote = rulesMissing ? `Waiting for ${hostName} to set the rules profile.` : null;
       if (myShips.length === 0) {
-        return { heading, you: 'Add your ships under Fleet setup → Add ship, then press Ready.', waiting: hostNote, yourMove: true };
+        return { heading, you: 'Open Your force on the board and add your ships, then press Ready.', waiting: hostNote, yourMove: true };
       }
 
-      return { heading, you: `You have ${count(myShips.length, 'ship')}. When your fleet is complete, press Ready.`, waiting: hostNote, yourMove: true };
+      return { heading, you: `You have ${count(myShips.length, 'ship')}. When your force is complete, press Ready.`, waiting: hostNote, yourMove: true };
     }
 
     case 'OrderEntry': {
@@ -169,6 +169,7 @@ export type MatchCommands = {
   unready: CommandState;
   start: CommandState;
   startBlocker: string | null;
+  startLockLine: string | null;
   startSummary: string | null;
   reopenSetup: boolean;
   lock: CommandState;
@@ -197,7 +198,7 @@ export function matchCommands(snapshot: MatchSnapshot, meId: string): MatchComma
   const me = snapshot.participants.find((participant) => participant.id === meId);
   const isHost = me?.role === 'Owner';
   const none: MatchCommands = {
-    ready: null, unready: null, start: null, startBlocker: null, startSummary: null, reopenSetup: false,
+    ready: null, unready: null, start: null, startBlocker: null, startLockLine: null, startSummary: null, reopenSetup: false,
     lock: null, reveal: null, advance: null, advanceWarning: null, readyBlocker: null,
     endBattle: false,
   };
@@ -241,9 +242,12 @@ function commandsForPhase(
       const warnings = shipWarnings(snapshot);
       const startSummary = `Starting the battle locks the rules numbers and the table. Ship profiles lock when the first order is locked. You can still go back to setup until then.${warnings.map((warning) => `\nWarning: ${warning}`).join('')}`;
       const start = isHost && me?.isReady ? (startBlocker ? 'secondary' : 'primary') : null;
+      const startLockLine = start === 'primary' || start === 'secondary'
+        ? 'Start battle locks the rules numbers and the table. Ship profiles lock when the first order is locked.'
+        : null;
       const reopenSetup = false;
       if (me?.isReady) {
-        return { ...none, ready: 'done', unready: 'secondary', start, startBlocker: isHost ? startBlocker : null, startSummary: start ? startSummary : null, reopenSetup };
+        return { ...none, ready: 'done', unready: 'secondary', start, startBlocker: isHost ? startBlocker : null, startLockLine, startSummary: start ? startSummary : null, reopenSetup };
       }
 
       const mine = snapshot.ships.filter((ship) => ownerOf.get(ship.fleetId) === meId);
@@ -254,7 +258,7 @@ function commandsForPhase(
         ? 'Needs a rules profile first.'
         : mine.length === 0 ? 'Add at least one ship first.'
           : overLimit ? `Your fleet is ${points} points, over the ${snapshot.pointsLimit}-point limit.` : null;
-      return { ...none, ready: blocker ? 'secondary' : 'primary', readyBlocker: blocker, startBlocker: isHost ? startBlocker : null, reopenSetup };
+      return { ...none, ready: blocker ? 'secondary' : 'primary', readyBlocker: blocker, startBlocker: isHost ? startBlocker : null, startLockLine: null, reopenSetup };
     }
     case 'OrderEntry':
       return {

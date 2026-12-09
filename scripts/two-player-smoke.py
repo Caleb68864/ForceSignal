@@ -40,11 +40,15 @@ SMOKE_PROFILE = {
 
 
 def set_rules_profile(page, path):
-    """Loads the profile through the editor's own Import JSON control, then plays against it."""
+    """Loads the profile from the Numbers sheet, then returns to the setup board."""
+    page.get_by_role("button", name="Enter numbers").click()
     page.set_input_files("div[aria-label='Rules profile'] input[type=file]", str(path))
     page.wait_for_timeout(400)
     page.click("div[aria-label='Rules profile'] >> button:has-text('Save & Play Against This')")
     page.wait_for_timeout(700)
+    if page.get_by_role("button", name="Back to the board").count():
+        page.get_by_role("button", name="Back to the board").click()
+    page.locator("[aria-label='Setup board']").wait_for()
 
 
 def watch(page, who):
@@ -53,17 +57,27 @@ def watch(page, who):
 
 
 def add_ship(page, name, x, y, course):
+    page.get_by_role("button", name="Add ships").click()
+    page.get_by_role("button", name="Add ship", exact=True).click()
     page.get_by_role("textbox", name="Ship name").fill(name)
-    page.get_by_role("spinbutton", name="Position X").fill(str(x))
-    page.get_by_role("spinbutton", name="Position Y").fill(str(y))
-    page.get_by_role("spinbutton", name="Course", exact=True).fill(str(course))
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("button", name="Next", exact=True).click()
     # A reach that crosses the 8 units between the two ships, so each has the other in its fore arc
     # and range on the map. The new-ship form's mount reaches 1; with that, neither ship could shoot,
     # and the host's end-firing warning rightly names nobody (a ship with nothing to shoot at loses
     # nothing by being skipped) - which is not the warning this script is here to check.
     page.get_by_role("spinbutton", name="Range", exact=True).first.fill("24")
-    page.click("button:has-text('Add Ship')")
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("spinbutton", name="Position X").fill(str(x))
+    page.get_by_role("spinbutton", name="Position Y").fill(str(y))
+    page.get_by_role("spinbutton", name="Course", exact=True).fill(str(course))
+    page.get_by_role("button", name="Save ship", exact=True).click()
     page.wait_for_timeout(700)
+    if page.get_by_role("button", name="Back to your force").count():
+        page.get_by_role("button", name="Back to your force").click()
+    if page.get_by_role("button", name="Back to the board").count():
+        page.get_by_role("button", name="Back to the board").click()
+    page.locator("[aria-label='Setup board']").wait_for()
 
 
 profile_file = Path(tempfile.gettempdir()) / "forcesignal-smoke-profile.json"
@@ -83,7 +97,7 @@ with sync_playwright() as pw:
     blue.click("button:has-text('Start a new game')")
     blue.get_by_role("textbox", name="Display name").fill("Blue")
     blue.click("button:has-text('Create Match')")
-    blue.wait_for_selector("button:has-text('Add Ship')", timeout=15000)
+    blue.wait_for_selector("[aria-label='Setup board']", timeout=15000)
     code = blue.inner_text(".room-chip").strip()
     print(f"room: {code}")
 
@@ -96,7 +110,7 @@ with sync_playwright() as pw:
     red.get_by_role("textbox", name="Display name").fill("Red")
     red.get_by_role("textbox", name="Room code").fill(code)
     red.click("button:has-text('Join Match')")
-    red.wait_for_selector("button:has-text('Add Ship')", timeout=15000)
+    red.wait_for_selector("[aria-label='Setup board']", timeout=15000)
     print("red joined")
 
     add_ship(blue, "Valiant", 20, 30, 12)

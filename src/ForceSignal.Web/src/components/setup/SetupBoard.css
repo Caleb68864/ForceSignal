@@ -1,0 +1,11 @@
+.setup-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+.setup-card { min-width: 0; border: 1px solid var(--line); padding: 12px; background: var(--panel); }
+.setup-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.setup-badge { flex: 0 0 auto; color: var(--muted); font-size: .72rem; }
+.setup-summary { overflow: hidden; margin-top: .2rem; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.setup-card > button { width: 100%; min-height: 44px; margin-top: .55rem; }
+.setup-warnings { margin: .35rem 0 0; padding-left: 1.2rem; color: var(--amber); font-size: .78rem; }
+.setup-players { margin: .4rem 0 0; padding: 0; list-style: none; }
+.setup-players li { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; padding-block: .12rem; }
+.setup-players small { text-align: right; }
+@media (min-width: 720px) { .setup-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

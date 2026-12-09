@@ -21,6 +21,42 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
+## Workflow redesign, Phase 3: the Full Thrust setup board (`luna/2026-12-08-redesign-p3`, 2026-12-08)
+
+This queue built the Full Thrust setup board with four cards and full-screen sheets, a four-step ship editor, Ready and Start battle with the lock line in the action bar, a one-row header, and removed dead CSS. The other phases' bodies are untouched; Phases 4 and 5 replace them.
+
+**Decisions.**
+
+- **D9:** Built: a zero-number ship warns on the board and never blocks Start battle.
+- The profile locks at the first locked order.
+- No rules number is shipped.
+
+**Work packages.**
+
+| WP | What | Spec | Status | Notes |
+|---|---|---:|---|---|
+| 3.1 | Setup board, status, routes, and wiring | 46–48, 53, 55–56 | done | Spec 46's partial was a lint error in another spec's file, cleared later; its tests pass. |
+| 3.2 | Numbers and table sheets | 49, 55 | done | Complete reports; NumbersSheet and TablePointsSheet exist. |
+| 3.3 | Fleet screen | 52–53, 55 | done | Complete reports; FleetScreen exists. |
+| 3.4 | Four-step ship editor and field groups | 50–51, 53, 55 | done | Complete reports; ShipEditor and ShipCard exist. |
+| 3.5 | Ready, Start battle, and lock line | 54–55 | done | Complete reports; nextStep.ts and main.tsx spot-checked. |
+| 3.6 | Setup board browser journey | 58 | done | The queue wrote it; it was run and fixed afterwards against a real browser (passes). The hull 0 case is not reachable through the editor, which clamps hull to 1 or more, so the e2e covers thrust 0 with no weapons. |
+| 3.6 migration | E2E and smoke migration | 59 | done | Complete report; the specs and scripts were written and not run by the queue. |
+| Phase 2 | AppHeader one-row design and dead CSS removal | 57 | done | Complete report; AppHeader and style.css spot-checked. |
+
+**Bundle.** `entry 145.9 / 147 kB gzip · lazy 170.3 / 171 kB gzip (28 chunks)`. The lazy budget moved from 164 to 171 for the new setup chunks (about 6.3 kB gzip); the entry went down.
+
+**Not verified.** Component tests are jsdom with mocked API calls. The queue ran no Playwright. Afterwards the ground e2e suite and `two-player-smoke.py` were run against a real API and Vite pair; the header's one-row height and the board's 1.5-viewport height are asserted by `setupBoard.spec.ts`, which passes. Screen-reader and real-device behaviour remain unverified.
+
+**Found and left.**
+
+- The ship editor clamps hull to 1 or more, so hull 0 (a D9 warning case) can only come from an import; the e2e uses thrust 0 with no weapons.
+- The Play Map and Log tabs are not on the setup screen.
+- Browser back from the ship editor cannot be intercepted to ask, so the unsaved draft is kept in `SetupScreen` and restored (with a note) when the same ship is opened again; the close button still asks.
+- The Start battle confirmation text still lists warnings in its own wording.
+
+**Next.** Phases 4 and 5 replace the play and ground bodies; `screen.ts` routes and `setupStatus` are the pattern to follow.
+
 ## Workflow redesign, Phase 2: the app shell (`luna/2026-12-08-redesign-p2`, 2026-12-08)
 
 This queue implemented Phase 2 of `forcesignal-ux/PROPOSAL.md`: four screens chosen by one function, a hash route, a header, a game menu, an action bar, Home with recent games, and the New game screen. The screen bodies remain the existing views, mounted inside the shell.

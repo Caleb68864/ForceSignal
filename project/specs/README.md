@@ -1,348 +1,214 @@
-# Luna spec queue, 2026-12-08: workflow redesign, Phase 2 (the app shell)
+# Luna spec queue, 2026-12-08: workflow redesign, Phase 3 (the Full Thrust setup board)
 
 Written 2026-12-08 for `run_specs.py` (`/home/caleb/Projects/codex-luna`). Worktree
-`/home/caleb/Projects/ForceSignal-luna`, branch `luna/2026-12-08-redesign-p2`, from `origin/master` at `3b04767`
-(PR #31, Phases 0 and 1). Run it with
-`python3 /home/caleb/Projects/codex-luna/run_specs.py --repo /home/caleb/Projects/ForceSignal-luna --jobs 5`.
+`/home/caleb/Projects/ForceSignal-p3`, branch `luna/2026-12-08-redesign-p3`, from `origin/master` at `bcdb5d8`
+(PR #32, Phases 0, 1 and 2). Run it with
+`python3 /home/caleb/Projects/codex-luna/run_specs.py --repo /home/caleb/Projects/ForceSignal-p3 --jobs 5`.
 
-The source of the work is the UX review in `project/specs/reference/PROPOSAL.md` (a copy of
-`owner-review-artifacts/forcesignal-ux/PROPOSAL.md`; section 8 is the phased plan, section 4.2 the navigation
-model, section 4.3 the back/edit/undo table). This queue is **Phase 2, work packages 2.1 to 2.6**, and nothing
-else. It changes no server code. The Phase 0 and 1 queue is in `archive/2026-12-07/` with its reports.
+The source of the work is the UX review in `project/specs/reference/PROPOSAL.md` (section 8 is the phased plan,
+section 4.2 the navigation model, section 4.3 the back/edit/undo table). This queue is **Phase 3, work packages
+3.1 to 3.6**, plus two Phase 2 leftovers (the AppHeader design pass and the dead CSS). It changes no server code.
+The Phase 2 queue is in `archive/2026-12-08-p2/` with its reports; Phase 0+1 is in `archive/2026-12-07/`.
 
-**What Phase 2 is.** The app gets four screens (`home | setup | play | debrief`) chosen by one pure function, a
-hash route that makes the browser's back button close a sheet, one header, one game menu, one bottom action bar,
-a Home screen with recent games, and a New game screen where the game system is picked. **The screen bodies are
-today's views**, mounted inside that shell: the Full Thrust workspace stays in `main.tsx` and the two ground
-views stay as they are. Phases 3 to 5 replace the bodies one at a time; keep the seams clean for them.
+**What Phase 3 is.** While a Full Thrust match is in `FleetSetup`, the old one-page "Match console" (a folded
+"Table, rules and points" block, the fleet setup workflow, the shipyard form) is replaced by the **setup board**:
+one short screen with four cards (Rules numbers, Table and points, Your force, Players). Each card shows its
+state and opens a **full-screen sheet** (Numbers, Table and points, Fleet, and the ship editor in four steps)
+that returns to the board. The bottom action bar carries Ready, Not ready and (host, everyone ready) Start battle
+with a line saying what it locks. Every other phase keeps its existing body in `main.tsx` (Phases 4 and 5 are being
+built in other worktrees and replace those bodies; **do not touch them**).
 
-## Decisions
+## Decisions (owner; do not revisit)
 
-Owner, 2026-12-07 (merged in PR #31): **D1** the host presses Start battle; **D2** an offline seat can be reclaimed
-with the room code and no new seats join mid-battle; **D3** auto-reveal and auto-movement; **D4** return to setup
-before the first locked order; **D5** four-word ground room codes.
+- **D1** the host presses Start battle (already built). **D9** a zero-number ship (hull 0, or thrust 0 with no
+  weapons) gets a **warning on the board and never blocks Start battle**. The ship profile locks at the first
+  locked order; the rules numbers and table lock at Start battle.
+- **Content policy.** No rules number is shipped or defaulted: no default hull, thrust, die faces, ranges, table
+  sizes in new code. Fixtures use obviously invented values, with a comment. A blank field stays blank.
+- D6 (one-line legal notice), D7, D8: not in this queue.
 
-Owner, 2026-12-08 (confirmed; do not revisit):
+## Territory (other agents are building Phases 4 and 5 at the same time)
 
-- **D6** The legal notice collapses to **one line on every visit**, with a "Details" disclosure holding today's full
-  text, the artwork credit and the `data-icon-status` marker. (Built here, WP 2.5.)
-- **D7** Ground sides are a per-phone preference with no server enforcement. (Phase 5, not in this queue.)
-- **D8** Ground undo is deferred. Build nothing for it.
-- **D9** A ship with zero numbers gets a warning, never a block on Start battle. (Phase 3, not in this queue.)
-
-## The shell, in one page
-
-**Screens.** `screenFor(...)` (lib/screen.ts) is a pure function of server state:
-
-| Input | Screen |
-|---|---|
-| no Full Thrust session and no ground system open | `home` |
-| Full Thrust session, snapshot not loaded yet | `setup` |
-| Full Thrust, `phase === 'FleetSetup'` | `setup` |
-| Full Thrust, `battleOver` | `debrief` |
-| Full Thrust, any other phase | `play` |
-| ground system open, no game yet (or not loaded yet) | `setup` |
-| ground game, `concluded` | `debrief` |
-| ground game, turn 0 / phase `NotStarted` | `setup` |
-| ground game, otherwise | `play` |
-
-A Full Thrust session wins over a ground system (a device is in one game at a time).
-
-**Routes.** The URL hash is `#/<screen>` or `#/<screen>/<sheet>`. A sheet is a client-side overlay or sub-screen:
-`menu` (the game menu) and `help` (How to play) on `setup`, `play`, `debrief`; `new`, `join` and `help` on `home`.
-`resolveRoute(screen, hash)` returns the valid path or falls back to `[screen]`: a hash for another screen, an
-unknown sheet or extra segments all fall back to the screen root. Opening a sheet pushes a history entry; closing
-one goes `history.back()` when the app pushed it, so **the browser's back button closes the sheet** and the header's
-back arrow does the same thing. When the screen changes under an open sheet the hash is replaced, not pushed.
-
-**Header** (always, `components/AppHeader.tsx`): back arrow, title (from `titleFor`), a small system label, room
-chip (opens the game menu, where the code can be copied or shared), link state, How to play (Home only), Menu
-(game screens only). **Back arrow:** a sheet is open -> close it; Home root -> none; New game / Join -> Home; game
-screen root, Full Thrust -> the Leave confirmation (existing text) then Home; game screen root, ground -> Home with
-no confirmation (the game stays in Recent games).
-
-**Game menu** (`components/GameMenu.tsx`, a full-screen sheet at `#/<screen>/menu`): room code with copy and share,
-who you are, the rules profile line, table and points (while not in fleet setup; in fleet setup that block stays
-on the board where the host needs it), then actions: Resume/Advance extras, Undo last damage, Public Display, Print
-Cards, Save Snapshot, Back to Setup, Leave, End Battle, and a collapsed legal notice at the foot.
-
-**Action bar** (`components/ActionBar.tsx`, the old `NextStepBanner`, same DOM and class names so existing tests
-and e2e keep working): fixed to the bottom edge at every width; the one primary action, an optional secondary,
-a hint when the primary is blocked, and the last notice as a dismissable **toast positioned above the bar** (still
-a child of the bar's `<section aria-label="What to do next">`). Height at 390 px wide: at most 120 px. The ground
-views' `GroundNextStep` renders through the same component.
-
-**Home** (`components/HomeScreen.tsx`): Recent games (all three systems), Start a new game, Join with a room code,
-More (Export Last Device Backup, Restore Match From Backup), then the collapsed legal notice. **New game**
-(`NewGameScreen`): pick Full Thrust, StarGrunt II or Dirtside II (the last two only when `/api/features` offers
-them); Full Thrust asks for a name and creates the room; a ground choice opens that engine's existing setup view.
-There is **no system toggle anywhere in the header**: the open game decides the system.
+Yours: `src/components/setup/` (new), `lib/setupStatus.ts` (new), `src/test/setupFixtures.ts` (new), the setup part
+of `main.tsx`, `lib/screen.ts` and `lib/useHashRoute.ts` (setup routes only), `lib/nextStep.ts` and `lib/barModel.ts`
+(setup wording and the Start battle line), `ShipCard.tsx` (field groups only), `RulesProfileEditor.tsx` (one prop),
+`AppHeader.*`, the dead CSS in `style.css`, and `e2e-ground/setupBoard.spec.ts`.
+**Not yours:** `components/play/`, `DebriefScreen`, `BattleOverPanel`, `components/ground/`, `StarGruntView`,
+`DirtsideView`, `lib/groundShare.ts`, the ground libs. Whoever merges second rebases.
 
 ## Queue
 
-`Locks: maintsx` serialises everything that edits `main.tsx` or any `main*.test.tsx`; `groundviews` serialises
-edits to `StarGruntView.tsx` / `DirtsideView.tsx`. Specs with no lock create their own new files and can run
-beside anything. Every spec names the tests the runner runs.
+`Locks: maintsx` serialises everything that edits `main.tsx` or a `main*.test.tsx`. `Locks: shipcard` serialises
+edits to `components/ShipCard.tsx`. A spec with no lock creates its own new files.
 
 | Spec | Task | WP | Depends | Locks |
 |---|---|---|---|---|
-| 32 session-hook | `lib/useMatchSession.ts`; `App` uses it; no visible change | 2.1 | none | maintsx |
-| 33 screen-and-route-libs | `lib/screen.ts`, `lib/useHashRoute.ts` + tests | 2.2 | none | none |
-| 34 recent-games-lib | `lib/recentGames.ts` + test, `recentGamesKey` | 2.5 | none | none |
-| 35 action-bar-component | `components/ActionBar.tsx` + css + test (NextStepBanner generalised) | 2.4 | none | none |
-| 36 bar-model-lib | `lib/barModel.ts` + test: which command is primary, secondary, blocked | 2.4 | none | none |
-| 37 app-header-component | `components/AppHeader.tsx` + css + test | 2.3 | none | none |
-| 38 game-menu-component | `components/GameMenu.tsx` + css + test | 2.3 | none | none |
-| 39 home-and-legal-components | `HomeScreen.tsx`, `LegalNotice.tsx` + css + tests | 2.5 | 34 | none |
-| 40 new-game-and-join-components | `NewGameScreen.tsx`, `JoinScreen.tsx` + css + tests | 2.6 | 33 | none |
-| 41 ground-status-and-bar | ground views report status; `GroundNextStep` uses `ActionBar` | 2.2, 2.4 | 33, 35 | groundviews |
-| 42 main-screens-and-routes | `App` computes the screen, mounts the hash route, Help is a sheet | 2.2 | 32, 33, 41 | maintsx |
-| 43 main-home-and-new-game | Home, recents, New game, Join, legal line; toggles removed | 2.5, 2.6 | 42, 34, 39, 40 | maintsx |
-| 44 main-action-bar | `ActionBar` replaces `NextStepBanner`; the bar carries every next-move command | 2.4 | 43, 35, 36 | maintsx |
-| 45 main-header-and-menu | `AppHeader` and `GameMenu` replace the topbar and the sidebar | 2.3 | 44, 37, 38 | maintsx |
-| 99 final-gate | complete suites, bundle budget; fold the reports into `docs/roadmap.md` | all | all (After: all) | none |
-
-Order inside the `maintsx` chain: 32, 42, 43, 44, 45 (by `Depends`). 44 comes before 45 on purpose: the sidebar
-still holds a command until the bar carries it, so the suite stays green at every step.
+| 46 setup-status-lib | `lib/setupStatus.ts` + test, `src/test/setupFixtures.ts` | 3.1 | none | none |
+| 47 route-subpaths | `screen.ts` setup sheets and ship sub-route; `useHashRoute` `openPath`, `up` | 3.1 | none | none |
+| 48 sheet-and-board | `setup/SetupSheet.tsx`, `setup/SetupBoard.tsx` + css + tests | 3.1 | 46 | none |
+| 49 numbers-and-table-sheets | `setup/NumbersSheet.tsx`, `setup/TablePointsSheet.tsx`; editor `defaultOpen` | 3.2 | 48 | none |
+| 50 ship-field-groups | `ShipCard.tsx`: four field groups, `shipFormFromShip`, exports | 3.4 | none | shipcard |
+| 51 ship-editor-steps | `setup/ShipEditor.tsx` (four steps) + css + test | 3.4 | 48, 50 | none |
+| 52 fleet-screen | `setup/FleetScreen.tsx` + css + test | 3.3 | 46, 48 | none |
+| 53 setup-screen | `setup/SetupScreen.tsx` (board, routes, lazy sheets) + test | 3.1-3.4 | 47, 49, 51, 52 | none |
+| 54 nextstep-board-wording | `nextStep.ts` setup wording, `startLockLine`; `barModel` hint | 3.5 | none | none |
+| 55 main-setup-wiring | `main.tsx`: render `SetupScreen`, adapters, remove the old setup JSX and state, bar | 3.1-3.5 | 53, 54 | maintsx |
+| 56 main-tests-migrate | migrate `main*.test.tsx` off the old setup UI | 3.1-3.5 | 55 | maintsx |
+| 57 header-and-css-cleanup | AppHeader one row at 390 px; delete dead `.topbar`, `.side`, banner CSS | Phase 2 | none | none |
+| 58 e2e-setup-board | `e2e-ground/setupBoard.spec.ts` | 3.6 | 55 | none |
+| 59 e2e-and-smoke-migrate | update `setupDoors`, `phoneLayout`, other e2e and `scripts/*.py` to the board | 3.6 | 55 | none |
+| 99 final-gate | complete suites, bundle, roadmap | all | all (After: all) | none |
 
 ## File ownership
 
-One owner per file at any moment. A file listed for several specs passes from one owner to the next in `Depends:`
-order; the lock makes sure two of them never run at once. A spec edits a shared file only where it says.
-
 | File or folder | Owner(s), in order |
 |---|---|
-| `src/ForceSignal.Web/src/main.tsx` | 32, 42, 43, 44, 45 |
-| `src/main.test.tsx`, `main.autoReveal.test.tsx`, `main.cardPhase.test.tsx`, `main.readyStart.test.tsx`, `main.removeShip.test.tsx`, `main.reopenSetup.test.tsx`, `main.replot.test.tsx`, `main.seatReclaim.test.tsx` (existing) | 42, 43, 44, 45, each editing only assertions its own change makes false, intent kept (report each one) |
-| new `main.screens.test.tsx` / `main.home.test.tsx` / `main.bar.test.tsx` / `main.shell.test.tsx` | 42 / 43 / 44 / 45 |
-| `lib/useMatchSession.ts` (+ `.test.tsx`) | 32; then 44 (one import line: the `Notice` types) |
-| `lib/screen.ts`, `lib/useHashRoute.ts` (+ tests) | 33 |
-| `lib/recentGames.ts` (+ test), `constants.ts` (one new key) | 34 |
-| `components/ActionBar.tsx`, `.css`, `.test.tsx` | 35 |
-| `components/NextStepBanner.tsx`, `NextStepBanner.test.tsx` | not edited until 44 deletes them |
-| `lib/barModel.ts` (+ test) | 36 |
-| `components/AppHeader.tsx`, `.css`, `.test.tsx` | 37 |
-| `components/GameMenu.tsx`, `.css`, `.test.tsx` | 38 |
-| `components/HomeScreen.*`, `components/LegalNotice.*`, `components/UnitIcon.test.ts` (one line) | 39 |
-| `components/NewGameScreen.*`, `components/JoinScreen.*` | 40 |
-| `components/ground/GroundNextStep.tsx`, `StarGruntView.tsx`, `DirtsideView.tsx`, the ground `*.test.tsx` | 41 |
+| `lib/setupStatus.ts` (+ test), `src/test/setupFixtures.ts` | 46 |
+| `lib/screen.ts`, `lib/useHashRoute.ts` and their tests | 47 |
+| `components/setup/SetupSheet.*`, `SetupBoard.*`, `components/setup/types.ts` | 48 |
+| `components/setup/NumbersSheet.*`, `TablePointsSheet.*`; `components/RulesProfileEditor.tsx` (+ its test) | 49 |
+| `components/ShipCard.tsx`, `components/shipFormBounds.test.tsx` | 50 |
+| `components/setup/ShipEditor.*` | 51 |
+| `components/setup/FleetScreen.*` | 52 |
+| `components/setup/SetupScreen.*` | 53 |
+| `lib/nextStep.ts`, `lib/barModel.ts` and their tests | 54 |
+| `main.tsx`, `main.setup.test.tsx` (new) | 55 |
+| existing `main*.test.tsx` | 56 (55 may add only `main.setup.test.tsx`) |
+| `components/AppHeader.*`, `style.css` | 57 |
+| `e2e-ground/setupBoard.spec.ts` | 58 |
+| other `e2e-ground/*`, `scripts/*.py` | 59 |
 | `docs/roadmap.md` | 99 only |
 | `project/specs/reports/NN.md` | spec NN |
-| `style.css`, `lib/nextStep.ts`, `lib/groundNextStep.ts`, `e2e-ground/*`, `scripts/*`, `package.json`, the runner files, `_PREAMBLE.md`, this file, the specs, `reference/` | not edited by any agent |
+| `package.json`, `scripts/check-bundle-budget.mjs`, the runner files, `_PREAMBLE.md`, this file, the specs, `reference/` | not edited by any agent |
 
 ## Binding names
 
-All paths are under `src/ForceSignal.Web/src/`. Imports of local files carry their extension.
+All paths are under `src/ForceSignal.Web/src/`. Imports of local files carry their extension. Types named here
+beat anything you would invent.
 
-### `lib/screen.ts` (spec 33)
+### `lib/setupStatus.ts` (spec 46)
 
 ```ts
-export type Screen = 'home' | 'setup' | 'play' | 'debrief';
-export type GroundSystem = 'stargrunt' | 'dirtside';
-export type LinkState = 'live' | 'reconnecting' | 'offline';
-/** What a ground view tells the shell about the game it holds. */
-export type GroundStatus = {
-  system: GroundSystem;
-  handle: GameHandle;            // from types.ts: { gameId, token }
-  name: string;
-  joinCode: string | null;
-  turnNumber: number;
-  phase: string;                 // the engine's own phase name, e.g. 'NotStarted'
-  concluded: boolean;
-  link: LinkState;
+export type SetupCardId = 'rules' | 'table' | 'force' | 'players';
+/** todo: I must act. done: complete, and I can still change it. locked: complete, and only the host can change it
+ *  (I am a guest). waiting: it needs something from someone else. */
+export type SetupCardState = 'todo' | 'done' | 'locked' | 'waiting';
+export type SetupCard = { id: SetupCardId; title: string; state: SetupCardState; summary: string; warnings: string[] };
+export type SetupPlayer = { id: string; name: string; role: string; isMe: boolean; ready: boolean; online: boolean; shipCount: number; points: number };
+export type SetupStatus = { cards: SetupCard[]; players: SetupPlayer[]; warnings: string[]; isHost: boolean; ready: boolean };
+export function setupStatus(snapshot: MatchSnapshot, meId: string): SetupStatus;
+export function shipSetupWarnings(ship: Ship): string[];
+```
+
+`cards` always holds exactly four entries in the order rules, table, force, players, with titles `Rules numbers`,
+`Table and points`, `Your force`, `Players`. `warnings` is every card's warnings, in card order, without repeats.
+Warning wording is in spec 46.
+
+### `src/test/setupFixtures.ts` (spec 46)
+
+```ts
+export function makeParticipant(over?: Partial<Participant>): Participant;
+export function makeShip(over?: Partial<Ship>): Ship;
+export function makeFleet(over?: Partial<Fleet>): Fleet;
+export function makeSnapshot(over?: Partial<MatchSnapshot>): MatchSnapshot;
+export const inventedRules: RulesProfile;        // obviously invented numbers; comment says so
+```
+
+`makeSnapshot()` is a two-player `FleetSetup` match: participant `p1` (role `Owner`, name `Host`) and `p2` (role
+`Player`, name `Guest`), no ships, no fleets, `pointsLimit` 0, table sizes invented, rules `inventedRules`.
+`makeShip` gives a ship with every required field present and hull and thrust non-zero (invented), one beam
+weapon, `pointsValue` 10.
+
+### `lib/screen.ts` and `lib/useHashRoute.ts` (spec 47)
+
+`sheetsFor('setup')` becomes `['menu', 'help', 'numbers', 'table', 'fleet']`. The other screens are unchanged.
+`resolveRoute('setup', '#/setup/fleet/ship/<id>')` is `['setup', 'fleet', 'ship', '<id>']` for any non-empty
+`<id>` (the word `new` means a ship that does not exist yet). `ship` is valid only under `fleet` on `setup`.
+Every other deeper path falls back as before. `HashRoute` gains:
+
+```ts
+openPath: (rest: string[]) => void;   // rest is everything after the screen, e.g. ['fleet', 'ship', id]; always pushes a history entry; ignored when resolveRoute would not accept it
+up: () => void;                       // one level toward the screen root; at a sheet root it closes the sheet
+```
+
+`closeSheet` closes every level the app pushed (`history.go(-n)`) or replaces the hash with the screen root.
+
+### `components/setup/*` (specs 48 to 53)
+
+```ts
+// SetupSheet.tsx (48): the full-screen frame every setup sheet uses.
+export function SetupSheet(props: { title: string; onClose: () => void; closeLabel?: string; children: ReactNode; footer?: ReactNode }): ReactElement;
+// SetupBoard.tsx (48)
+export type BoardTarget = 'numbers' | 'table' | 'fleet';
+export function SetupBoard(props: { status: SetupStatus; onOpen: (target: BoardTarget) => void }): ReactElement;
+// NumbersSheet.tsx (49)
+export function NumbersSheet(props: { rules: RulesProfile; isHost: boolean; hostName: string; onApply: (rules: RulesProfile) => Promise<string | null>; onClose: () => void }): ReactElement;
+// TablePointsSheet.tsx (49)
+export function TablePointsSheet(props: { width: number; depth: number; pointsLimit: number; myPoints: number; isHost: boolean; onSaveTable: (width: number, depth: number) => Promise<string | null>; onSavePoints: (limit: number) => Promise<string | null>; onClose: () => void }): ReactElement;
+// ShipEditor.tsx (51)
+export function ShipEditor(props: { ship: Ship | null; fleets: Fleet[]; rules?: RulesProfile; seed: ShipForm; onSave: (form: ShipForm, fleetId: string | null) => Promise<string | null>; onClose: () => void }): ReactElement;
+// FleetScreen.tsx (52)
+export function FleetScreen(props: { ships: Ship[]; fleets: Fleet[]; pointsLimit: number; library: SavedFleet[]; actions: FleetActions; onAddShip: () => void; onEditShip: (ship: Ship) => void; onClose: () => void }): ReactElement;
+// types.ts (48): types only
+export type SetupResult = string | null;     // null: it worked. A string is the refusal sentence to show.
+export type FleetActions = {
+  duplicateShip: (ship: Ship) => Promise<SetupResult>;
+  removeShip: (ship: Ship) => Promise<SetupResult>;
+  createFleet: (input: { name: string; faction: string; fleetColor: string }) => Promise<SetupResult>;
+  renameFleet: (fleet: Fleet, input: { name: string; faction: string }) => Promise<SetupResult>;
+  removeFleet: (fleet: Fleet) => Promise<SetupResult>;
+  importFleet: (file: File) => Promise<SetupResult>;
+  exportFleet: (fleet: Fleet, format: 'json' | 'csv') => void;
+  saveFleetToLibrary: (fleet: Fleet) => void;
+  bringLibraryFleet: (entry: SavedFleet) => Promise<SetupResult>;
+  removeLibraryFleet: (entry: SavedFleet) => void;
 };
-export type ShellState = {
-  session: { matchId: string } | null;
-  snapshot: { phase: string; battleOver: boolean; turnNumber: number } | null;
-  groundSystem: GroundSystem | null;
-  groundStatus: GroundStatus | null;
+export type SetupActions = FleetActions & {
+  applyRules: (rules: RulesProfile) => Promise<SetupResult>;
+  saveTable: (width: number, depth: number) => Promise<SetupResult>;
+  savePointsLimit: (limit: number) => Promise<SetupResult>;
+  saveShip: (ship: Ship | null, form: ShipForm, fleetId: string | null) => Promise<SetupResult>;
 };
-export function screenFor(state: ShellState): Screen;
-export function systemFor(state: ShellState): 'fullthrust' | GroundSystem | null;   // session wins; else groundSystem; else null
-export function systemLabel(system: 'fullthrust' | GroundSystem | null): string | null; // 'Full Thrust' | 'StarGrunt II' | 'Dirtside II' | null
-export function titleFor(state: ShellState): string;
-export function sheetsFor(screen: Screen): readonly string[];
-export function resolveRoute(screen: Screen, hash: string): string[];   // [screen] or [screen, sheet]
+// SetupScreen.tsx (53): the board plus whichever sheet the route names.
+export function SetupScreen(props: {
+  snapshot: MatchSnapshot; meId: string; path: string[]; seed: ShipForm; library: SavedFleet[]; actions: SetupActions;
+  openPath: (rest: string[]) => void; up: () => void; closeSheet: () => void;
+}): ReactElement;
 ```
 
-`titleFor`: home -> `ForceSignal`; Full Thrust setup -> `Setup`; play -> `Turn N · <formatPhase(phase)>`;
-debrief -> `Battle over`; session with no snapshot yet -> `Loading`; ground: no game -> `New game`, setup -> `Setup`,
-play -> `Turn N · <phaseWords(phase)>` (`phaseWords` is in `lib/groundNextStep.ts`), debrief -> `Game over`.
+`SetupScreen` is the **only** setup module `main.tsx` imports, and it imports it with `lazy(...)`; it imports the
+sheets with `lazy(...)` too.
 
-`sheetsFor('home')` is `['new', 'join', 'help']`; for the other three screens it is `['menu', 'help']`.
-`resolveRoute('setup', '#/setup/menu')` is `['setup', 'menu']`; `('setup', '#/play/menu')`, `('setup', '#/setup/nope')`,
-`('setup', '#/setup/menu/extra')`, `('setup', '')` and `('setup', '#/')` are all `['setup']`. A leading `#` and a
-trailing `/` are tolerated; matching is case-sensitive.
+Sheet and screen text (tests and e2e look for these exact strings):
 
-### `lib/useHashRoute.ts` (spec 33)
+| Where | Text |
+|---|---|
+| Board region | `<section aria-label="Setup board">` |
+| Board card open buttons | `Enter numbers` / `Edit numbers` / `View numbers`; `Edit table and points` / `View table and points`; `Add ships` / `Edit your force` |
+| Sheet titles (`h2`) | `Rules numbers`, `Table and points`, `Your force`, and `Add ship` / `Edit ship` |
+| Sheet close button | `aria-label` `Back to the board` (ship editor: `Back to your force`) |
+| Guest notice in Numbers and Table sheets | `The host sets these.` |
+| Ship editor steps | `Identity and drive`, `Hull and systems`, `Weapons`, `Start position`; buttons `Back`, `Next`, `Save ship` |
+| Discard confirm | `Discard your changes to this ship?` |
+| Remove ship confirm (unchanged) | `Remove <name> from your fleet? This cannot be undone.` |
+| Remove fleet confirm (unchanged) | `Remove <fleet> and its <n> ship(s)? This cannot be undone.` |
+| Fleet transfer section | `<details>` with summary `Bring or save a fleet`; buttons `Export JSON`, `Export CSV`, `Save Fleet To Library`, `Import Fleet`, library rows `Bring` and `Remove` |
 
-```ts
-export type HashRoute = {
-  path: string[];                       // resolveRoute(screen, current hash)
-  sheet: string | null;                 // path[1] ?? null
-  openSheet: (name: string) => void;    // ignored unless sheetsFor(screen) has it
-  closeSheet: () => void;               // no-op when no sheet is open
-};
-export function useHashRoute(screen: Screen): HashRoute;
-```
+### Bar wording (spec 54) and wiring (spec 55)
 
-Rules: the hook re-reads `window.location.hash` on `hashchange` and `popstate`. Whenever the current hash is not
-exactly `#/` + `path.join('/')` it calls `history.replaceState(null, '', '#/' + path.join('/'))` (so an empty hash
-becomes `#/home`, and a stale `#/play/menu` on Home becomes `#/home`). `openSheet` from the root assigns
-`window.location.hash` (a pushed entry) and counts it; from another open sheet it replaces the entry instead.
-`closeSheet` calls `history.back()` when the app pushed the entry (and clears the count), else replaces the hash
-with the root. The browser back button therefore closes a sheet.
+`MatchCommands` gains `startLockLine: string | null`: set only when `start` is `'primary'` or `'secondary'`; the text
+is exactly `Start battle locks the rules numbers and the table. Ship profiles lock when the first order is locked.`
+`BarModel.hint` is that line when `start` is `primary` (a blocked start keeps `startBlocker`).
 
-### `lib/recentGames.ts` and `constants.ts` (spec 34)
+## Test tooling
 
-```ts
-export const recentGamesKey = 'forcesignal.recent-games';        // constants.ts
-export type RecentSystem = 'fullthrust' | 'stargrunt' | 'dirtside';
-export type RecentGame = {
-  system: RecentSystem;
-  key: string;                  // Full Thrust: the room code (upper case). Ground: the gameId
-  name: string;                 // Full Thrust: the room code again; ground: the game's name
-  seat: string | null;          // the display name this device plays as (Full Thrust), else null
-  phase: string;                // last phase seen, as the server names it
-  turnNumber: number;
-  updatedAt: number;            // ms since epoch
-  handle: GameHandle | null;    // ground games only: what the view needs to reopen the game
-};
-export const maxRecentGames = 10;
-export function normalizeRecentGames(value: unknown): RecentGame[];
-export function readRecentGames(): RecentGame[];
-export function recordRecentGame(entry: Omit<RecentGame, 'updatedAt'> & { updatedAt?: number }): RecentGame[];
-export function forgetRecentGame(system: RecentSystem, key: string): RecentGame[];
-export function describeRecent(game: RecentGame, now?: number): { title: string; detail: string };
-```
-
-### `components/ActionBar.tsx` (spec 35)
-
-```ts
-export type NoticeTone = 'success' | 'error' | 'info';
-export type Notice = { text: string; tone: NoticeTone; key: number; at: number };
-export type ActionBarAction = { label: string; onClick: () => void; disabled: boolean };
-export function ActionBar(props: {
-  heading?: string | null; you?: string | null; waiting?: string | null; yourMove?: boolean;
-  action?: ActionBarAction | null; secondary?: ActionBarAction | null; hint?: string | null;
-  notice?: Notice; onDismiss?: () => void;
-}): JSX.Element;
-```
-
-Markup (identical class names and roles to today's `NextStepBanner`, so existing tests keep passing):
-`<section class="next-step action-bar [your-move]" data-testid="next-step" aria-label="What to do next">` containing
-`div.next-step-guide` (`span.label` heading, `strong` you, `span.next-step-waiting`, `button.next-step-action`,
-`button.ghost.next-step-action`, `small.command-blocker` hint) and the always-mounted
-`div.next-step-notice.<tone>` (`role` alert for `error`, else status; the text, then a `×` button with
-`aria-label="Dismiss message"` only when `onDismiss` is given). A success or info notice dismisses itself after 8 s.
-
-### `lib/barModel.ts` (spec 36)
-
-```ts
-export type BarCommandId = 'ready' | 'unready' | 'start' | 'lock' | 'resume' | 'reveal' | 'advance';
-export type BarCommand = { id: BarCommandId; label: string; blocked: boolean };
-export type BarModel = { primary: BarCommand | null; secondary: BarCommand | null; hint: string | null; menu: BarCommand[] };
-export function barModel(commands: MatchCommands, context: { phase: string; ordersComplete: boolean }): BarModel;
-```
-
-### `components/AppHeader.tsx` (spec 37), `GameMenu.tsx` (spec 38)
-
-```ts
-export function AppHeader(props: {
-  title: string; system?: string | null;
-  onBack?: (() => void) | null; backLabel?: string;           // default label 'Back'
-  roomCode?: string | null; onRoomChip?: () => void;
-  linkState?: LinkState | null;
-  onHelp?: (() => void) | null; onMenu?: (() => void) | null; menuOpen?: boolean;
-  publicMode?: boolean; onExitPublic?: () => void;
-  children?: ReactNode;
-}): JSX.Element;
-
-export type GameMenuAction = { id: string; label: string; onClick: () => void; disabled?: boolean; hint?: string | null; tone?: 'danger' | null; pressed?: boolean; keepOpen?: boolean };
-export function GameMenu(props: {
-  roomCode?: string | null; you?: string | null; rules?: string | null;
-  actions: GameMenuAction[]; children?: ReactNode; footer?: ReactNode; onClose: () => void;
-}): JSX.Element;
-```
-
-### `components/HomeScreen.tsx`, `LegalNotice.tsx` (spec 39); `NewGameScreen.tsx`, `JoinScreen.tsx` (spec 40)
-
-```ts
-export function LegalNotice(): JSX.Element;
-export function HomeScreen(props: {
-  recents: RecentGame[]; now?: number;
-  onOpenRecent: (game: RecentGame) => void; onForgetRecent: (game: RecentGame) => void;
-  onNewGame: () => void; onJoin: () => void;
-  onExportBackup: () => void; onRestoreBackup: () => void;
-  message?: { text: string; tone: NoticeTone } | null; busy?: boolean;
-}): JSX.Element;
-export function NewGameScreen(props: {
-  features: FeatureFlags; featuresUnread: boolean; onCheckAgain: () => void;
-  displayName: string; onDisplayName: (value: string) => void;
-  onCreateFullThrust: () => void; onChooseGround: (system: GroundSystem) => void;
-  busy: boolean; message?: { text: string; tone: NoticeTone } | null;
-}): JSX.Element;
-export function JoinScreen(props: {
-  displayName: string; onDisplayName: (value: string) => void;
-  joinCode: string; onJoinCode: (value: string) => void;
-  onJoin: () => void; busy: boolean; message?: { text: string; tone: NoticeTone } | null;
-}): JSX.Element;
-```
-
-### Ground views (spec 41)
-
-`StarGruntView` and `DirtsideView` gain one optional prop, `onStatus?: (status: GroundStatus | null) => void`. They
-call it from an effect whenever the game, its snapshot or the link state changes: a `GroundStatus` when a stored game
-has loaded, `null` when the view holds no game (including after Leave Game, or a game the server no longer has).
-`GroundNextStep` keeps its props and renders through `ActionBar`.
-
-### `lib/useMatchSession.ts` (spec 32)
-
-```ts
-export function useMatchSession(options?: {
-  onFeatures?: (flags: FeatureFlags) => void;          // after every successful read of /api/features
-  onLocalStateCleared?: () => void;                    // the part of clearLocalMatchState App owns (drafts, forms)
-}): MatchSession;
-export type MatchSession = {
-  displayName: string; setDisplayName: (value: string) => void;
-  joinCode: string; setJoinCode: (value: string) => void;
-  session: Session | null; setSession: (value: Session | null) => void;
-  snapshot: MatchSnapshot | null; applySnapshot: (next: MatchSnapshot | null) => void;
-  loadSnapshot: (matchId: string) => Promise<MatchSnapshot>;
-  notice: Notice; message: string; setMessage: (text: string, tone?: NoticeTone) => void;
-  reportError: (error: unknown) => void; dismissNotice: () => void;
-  activity: string; setActivity: (text: string) => void;
-  busy: boolean; run: (work: () => Promise<unknown>) => void;
-  connectionState: LinkState;
-  features: FeatureFlags; featuresUnread: boolean; loadFeatures: () => void;
-  clearSession: () => void; clearLocalMatchState: () => void;
-  handleSessionError: (error: unknown, background?: boolean) => void;
-};
-```
-
-### Shell state in `App` (specs 42 to 45)
-
-`groundSystem: GroundSystem | null` (persisted under `gameModeKey`; a legacy stored `fullthrust` reads as null),
-`groundStatus: GroundStatus | null`, `screen = screenFor({...})`, `route = useHashRoute(screen)`. `<main>` carries
-`data-screen={screen}`. The hash sheets are `route.sheet === 'menu' | 'help' | 'new' | 'join'`.
-
-Test titles: `test_NN_<short_name>`.
-
-`lib/libSurface.test.ts` fails when a value exported from `lib/*.ts` is imported by no other file. Tests count as
-importers, so a lib that has a test is fine; an export that only its own file uses is not (leave it unexported).
-
-## Test tooling (verified 2026-12-08 in this worktree)
-
-Baseline at `3b04767`: `npm test` in `src/ForceSignal.Web` (tsc, eslint, vitest): **75 files, 732 tests**, about
-50 s. Web bundle: entry **146 of 147 kB** gzip, lazy 156.6 of 160 (`npm run build && npm run check:bundle`). So the
-entry budget has about 1 kB of headroom and Phase 2 adds screens: **lazy-load what is not on the first paint**
-(`GameMenu`, `NewGameScreen`, `JoinScreen`: `lazy(() => import(...))` behind `Suspense`) and keep new code lean. Do
-not edit `scripts/check-bundle-budget.mjs`; if the budget is exceeded the owner decides.
-
-`node_modules` is a full copy of the main checkout's install. Never run `npm install`.
+Baseline at `bcdb5d8`: `npm test` in `src/ForceSignal.Web` (tsc, eslint, vitest) passes; see the final gate for the
+count. Web bundle: entry **146.6 of 147 kB** gzip, lazy 164 (`npm run build && npm run check:bundle`). The entry has
+almost no headroom: **everything new is lazy** (`SetupScreen` and every sheet), and the old setup JSX leaving
+`main.tsx` should net the entry down. Do not edit `scripts/check-bundle-budget.mjs`.
 
 ## What can and cannot run here
 
-The Playwright specs (`e2e-ground/*`, `scripts/two-player-smoke.py`) need a running API, the Vite dev server and a
-Chromium; no spec in this queue runs them. The owner's agent runs them after the queue and updates the ones that
-look for the old topbar, sticky banner, sidebar or game-mode toggle. Do not edit `e2e-ground/*` or `scripts/*`.
+Playwright (`e2e-ground/*`, `scripts/*.py`) needs a running API, the Vite dev server and Chromium; **no spec in this
+queue can run it**. Specs 58 and 59 write or update those files from reading the code; the owner's agent runs them
+afterwards and fixes what real browsers show. Say so in the reports.

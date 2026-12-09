@@ -204,4 +204,10 @@ describe('RulesProfileEditor', () => {
     expect((screen.getByLabelText('Die faces') as HTMLInputElement).value).toBe('10');
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('test_09_rules_editor_default_open_prop_opens_the_form', () => {
+    render(<RulesProfileEditor value={tableProfile()} editable defaultOpen onApply={vi.fn()} />);
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hide numbers' })).toBeTruthy();
+  });
 });

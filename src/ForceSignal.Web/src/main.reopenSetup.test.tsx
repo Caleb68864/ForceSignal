@@ -32,7 +32,8 @@ async function mount(snap = state(), asGuest = false) {
   await import('./main.tsx');
   await waitFor(() => expect(screen.getByTestId('next-step')).toBeTruthy());
   // The next-step bar exists before the stored session's snapshot request finishes.
-  await screen.findByText(ship.name);
+  if (snap.phase === 'FleetSetup') await screen.findByLabelText('Setup board');
+  else await screen.findByText(ship.name);
   return snap;
 }
 function unmount() { act(() => { for (const root of roots.splice(0)) root.unmount(); }); }
@@ -51,5 +52,5 @@ describe('back to setup and profile lock', () => {
   it('test_09_edit_stats_is_offered_in_order_entry_on_turn_one_before_any_lock', async () => { await mount(); expect(await button('Edit Stats')).toBeTruthy(); });
   it('test_10_edit_stats_is_gone_and_the_locked_note_shows_once_an_order_is_locked', async () => { const snap = await mount(); get.mockResolvedValue({ ...snap, version: 2, orderStatuses: [{ shipId: ship.id, ownerParticipantId: 'blue', isCommitted: true, isRevealed: false, verificationFailed: false }] }); hub.notify?.(session.matchId, 2, 'OrderLocked'); await screen.findByText('Profile locked: an order has been locked'); expect(screen.queryByText('Edit Stats', { selector: 'button' })).toBeNull(); });
   it('test_11_an_open_editor_closes_when_the_first_order_is_locked', async () => { const snap = await mount(); fireEvent.click(await button('Edit Stats')); expect(screen.getByText('Profile editor')).toBeTruthy(); get.mockResolvedValue({ ...snap, version: 2, orderStatuses: [{ shipId: ship.id, ownerParticipantId: 'blue', isCommitted: true, isRevealed: false, verificationFailed: false }] }); hub.notify?.(session.matchId, 2, 'OrderLocked'); await screen.findByText('Profile locked: an order has been locked'); expect(screen.queryByText('Profile editor')).toBeNull(); });
-  it('test_12_duplicate_is_still_offered_only_in_fleet_setup', async () => { await mount(state({ phase: 'FleetSetup' })); expect(await button('Duplicate')).toBeTruthy(); unmount(); vi.resetModules(); await mount(state()); expect(screen.queryByText('Duplicate', { selector: 'button' })).toBeNull(); });
+  it('test_12_duplicate_is_still_offered_only_in_fleet_setup', async () => { await mount(state({ phase: 'FleetSetup' })); fireEvent.click(screen.getByText('Edit your force', { selector: 'button' })); await screen.findByRole('dialog', { name: 'Your force' }); expect(await button('Duplicate')).toBeTruthy(); unmount(); vi.resetModules(); await mount(state()); expect(screen.queryByText('Duplicate', { selector: 'button' })).toBeNull(); });
 });

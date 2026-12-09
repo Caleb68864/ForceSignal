@@ -276,6 +276,9 @@ describe('tapping a setup control twice', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
+    await screen.findByLabelText('Setup board');
+    fireEvent.click(screen.getByText('Add ships', { selector: 'button' }));
+    await screen.findByRole('dialog', { name: 'Your force' });
     fireEvent.click(await findButton('New Fleet'));
     const createFleet = await findButton('Create Fleet');
     fireEvent.click(createFleet);
@@ -332,7 +335,7 @@ describe('a background refresh that fails', () => {
   // replaced by "The ForceSignal server did not answer". The refusal was the only copy.
   it('does not overwrite the message the player is reading', async () => {
     post.mockResolvedValue(session('ALPHA'));
-    get.mockResolvedValue(snapshot('ALPHA', 1));
+    get.mockResolvedValue({ ...snapshot('ALPHA', 1), phase: 'Firing' });
 
     await import('./main.tsx');
 
@@ -358,7 +361,7 @@ describe('a background refresh that fails', () => {
   // asked for the request that found out.
   it('still takes the message line when the session has expired', async () => {
     post.mockResolvedValue(session('ALPHA'));
-    get.mockResolvedValue(snapshot('ALPHA', 1));
+    get.mockResolvedValue({ ...snapshot('ALPHA', 1), phase: 'Firing' });
 
     const { ApiRequestError } = await import('./lib/api.ts');
     await import('./main.tsx');
@@ -400,7 +403,7 @@ describe('the realtime link chip', () => {
   // the opponent while telling the player it was.
   it('does not say live after a reconnect whose rejoin was refused', async () => {
     post.mockResolvedValue(session('ALPHA'));
-    get.mockResolvedValue(snapshot('ALPHA', 1));
+    get.mockResolvedValue({ ...snapshot('ALPHA', 1), phase: 'Firing' });
 
     await import('./main.tsx');
 
@@ -467,15 +470,15 @@ describe('the next-step banner', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
-    // Table settings live in the setup section, which opens once the match is known to be in setup.
+    // Table settings live in the table and points sheet during setup.
     await waitFor(() => expect(screen.getByTestId('next-step').textContent).toContain('Fleet setup'));
+    await screen.findByLabelText('Setup board');
+    fireEvent.click(screen.getByText('Edit table and points', { selector: 'button' }));
+    await screen.findByRole('dialog', { name: 'Table and points' });
     fireEvent.click(await findButton('Set Table'));
     const banner = await screen.findByTestId('next-step');
-    const alert = await waitFor(() => {
-      const found = banner.querySelector('[role="alert"]');
-      expect(found?.textContent).toContain('Only the owner can change the table.');
-      return found;
-    });
+    const alert = banner.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Only the owner can change the table.');
     expect(alert?.className).toContain('error');
   });
 
@@ -914,11 +917,17 @@ describe('host-only controls on a guest\'s screen (playtest m13)', () => {
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
 
-    expect(await screen.findByText('The host sets the table.')).toBeTruthy();
+    await screen.findByLabelText('Setup board');
+    fireEvent.click(screen.getByText('View table and points', { selector: 'button' }));
+    await screen.findByRole('dialog', { name: 'Table and points' });
+    expect(await screen.findByText('The host sets these.', { exact: false })).toBeTruthy();
     expect(screen.queryByText('Set Table', { selector: 'button' })).toBeNull();
     expect(screen.queryByText('Set Limit', { selector: 'button' })).toBeNull();
     expect((screen.getByLabelText('Width') as HTMLInputElement).disabled).toBe(true);
-    expect(await screen.findByText(/The host sets the rules profile for this match\./)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Back to the board'));
+    fireEvent.click(screen.getByText('View numbers', { selector: 'button' }));
+    await screen.findByRole('dialog', { name: 'Rules numbers' });
+    expect(await screen.findByText('The host sets these.', { exact: false })).toBeTruthy();
   });
 });
 
@@ -942,10 +951,12 @@ describe('what the other device did (playtest p4)', () => {
     await import('./main.tsx');
     fireEvent.click(await findButton('Create Match'));
     await screen.findByText('Created room ALPHA.');
+    await screen.findByLabelText('Setup board');
     const notify = await subscribedHandler();
 
     get.mockResolvedValue({
       ...snapshot('ALPHA', 2),
+      phase: 'Firing',
       matchLog: [
         { sequence: 1, timestamp: '2026-11-22T10:00:00Z', turnNumber: 1, phase: 'Firing', category: 'Fire', message: 'Mark fired Beam at Valiant: 2 damage.' },
         { sequence: 2, timestamp: '2026-11-22T10:00:01Z', turnNumber: 1, phase: 'Firing', category: 'Snapshot', message: 'After fire: Valiant pos 20,20' },

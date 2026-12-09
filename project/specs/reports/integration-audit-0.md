@@ -1,26 +1,23 @@
-# Integration audit 0
-
 ## Result
 
-complete
+complete — the reported `test_04_the_screen_follows_the_server` failure is fixed.
 
 ## Files
 
-- `src/ForceSignal.Web/src/main.screens.test.tsx`
+- `src/ForceSignal.Web/src/main.tsx`
 - `project/specs/reports/integration-audit-0.md`
 
 ## Tests
 
-- Baseline command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/main.screens.test.tsx`
-- Baseline summary: `Test Files 1 passed (1); Tests 8 passed (8)`.
-- Final command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/main.screens.test.tsx`
-- Final summary: `Test Files 1 passed (1); Tests 8 passed (8)`.
-- `test_03_an_active_phase_is_the_play_screen_and_battle_over_is_debrief`: pass.
+- Baseline command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/main.screens.test.tsx` — 1 test file passed except `test_04_the_screen_follows_the_server`; 7 passed, 1 failed. It expected `#/play` but received `#/setup`.
+- Final command: `python3 project/specs/run-tests.py src/ForceSignal.Web/src/main.screens.test.tsx` — 1 test file passed; 8 passed, 0 failed. This final command was run twice after the change.
+- `test_04_the_screen_follows_the_server`: pass.
+- Other tests in `main.screens.test.tsx`: pass (7/7).
 
 ## Decisions
 
-- The failure was a timing assumption in `test_03`: React had rendered the new `play` screen before the route hook's effect replaced `#/setup` with `#/play`. I made the hash assertion wait for the route update, matching the existing `test_02` pattern; the test still verifies the same screen-to-route behavior.
-- The reported failing test was in spec 42's owned `main.screens.test.tsx`; no other file ownership needed interpretation.
+- On a server-driven screen transition, replace the current hash with the new screen root in a layout effect. This ensures the URL is current before the newly selected screen can be observed. The underlying issue was that `useHashRoute` performs hash normalization in a passive effect, leaving a brief interval where the new screen rendered with the previous screen's hash.
+- The implementation location is `App` in `main.tsx`; no change to the route library or failing test was needed. `main.tsx` is allowed by Spec 55, one of the specs owning this failing test path.
 
 ## Needs from others
 
@@ -28,4 +25,4 @@ none
 
 ## Not verified
 
-- Verification used jsdom with mocked API and SignalR calls. No real browser behavior was tested.
+The web component and app tests use mocked API/realtime calls in jsdom. No real browser or device behavior was verified. The .NET projects passed in the supplied run and were not rerun; this repair changes only web code.

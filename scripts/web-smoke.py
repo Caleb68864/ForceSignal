@@ -43,8 +43,14 @@ def main() -> int:
         page.wait_for_selector("text=Create Match", timeout=15_000)
         page.click("button:has-text('Create Match')")
 
-        page.wait_for_selector("button:has-text('Add Ship')", timeout=15_000)
-        page.click("button:has-text('Add Ship')")
+        page.wait_for_selector("[aria-label='Setup board']", timeout=15_000)
+        page.click("button:has-text('Add ships')")
+        page.click("button:has-text('Add ship')")
+        for _ in range(3):
+            page.click("button:has-text('Next')")
+        page.click("button:has-text('Save ship')")
+        page.click("button[aria-label='Back to the board']")
+        page.wait_for_selector("[aria-label='Setup board']", timeout=15_000)
         page.wait_for_timeout(700)
 
         for label in TURN:

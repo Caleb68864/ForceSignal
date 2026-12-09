@@ -15,6 +15,7 @@ export function barModel(commands: MatchCommands, context: { phase: string; orde
     hint = commands.readyBlocker;
   } else if (commands.start === 'primary') {
     primary = { id: 'start', label: 'Start battle', blocked: false };
+    hint = commands.startLockLine;
   } else if (commands.start === 'secondary') {
     primary = { id: 'start', label: 'Start battle', blocked: true };
     hint = commands.startBlocker;
