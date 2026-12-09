@@ -43,4 +43,22 @@ describe('ShipEditor', () => {
   it('test_09_closing_a_clean_editor_does_not_ask', () => { const confirm = vi.spyOn(window, 'confirm'); const { onClose } = open(); fireEvent.click(screen.getByLabelText('Back to your force')); expect(confirm).not.toHaveBeenCalled(); expect(onClose).toHaveBeenCalled(); confirm.mockRestore(); });
   it('test_10_a_drifted_ship_shows_the_alert_and_asks_before_saving', () => { const ship = makeShip(); const changed = { ...ship, hullDamage: ship.hullDamage + 1 }; const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false); const { rerender, onSave } = open({ ship }); rerender(<ShipEditor ship={changed} fleets={[]} seed={defaultShipForm} onSave={onSave} onClose={() => undefined} />); expect(screen.getByRole('alert').textContent).toContain('changed while this was open'); fireEvent.click(screen.getByText('Start position')); fireEvent.click(screen.getByText('Save ship', { selector: 'button' })); expect(confirm).toHaveBeenCalledWith(`${ship.name} has changed since you opened this. Save anyway and overwrite those changes?`); confirm.mockRestore(); });
   it('test_11_the_editor_adds_no_value_the_seed_did_not_have', async () => { const { onSave } = open(); fireEvent.click(screen.getByText('Save ship', { selector: 'button' })); await waitFor(() => expect(onSave).toHaveBeenCalledWith(defaultShipForm, null)); });
+  it('test_12_a_kept_draft_is_restored_with_a_note_and_changes_are_reported_to_the_owner', () => {
+    const kept: ShipForm = { ...defaultShipForm, name: 'Half typed' };
+    const onDraftChange = vi.fn();
+    render(<ShipEditor ship={null} fleets={[]} seed={defaultShipForm} draft={kept} onDraftChange={onDraftChange} onSave={vi.fn(async () => null)} onClose={() => undefined} />);
+    expect((screen.getByLabelText('Ship name') as HTMLInputElement).value).toBe('Half typed');
+    expect(screen.getByText('Restored your unsaved changes to this ship.')).toBeTruthy();
+    expect(onDraftChange).toHaveBeenLastCalledWith(kept);
+    fireEvent.change(screen.getByLabelText('Ship name'), { target: { value: defaultShipForm.name } });
+    expect(onDraftChange).toHaveBeenLastCalledWith(null);
+  });
+  it('test_13_discarding_through_the_close_button_clears_the_kept_draft', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const onDraftChange = vi.fn(); const onClose = vi.fn();
+    render(<ShipEditor ship={null} fleets={[]} seed={defaultShipForm} onDraftChange={onDraftChange} onSave={vi.fn(async () => null)} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText('Ship name'), { target: { value: 'Typed' } });
+    fireEvent.click(screen.getByLabelText('Back to your force'));
+    expect(onDraftChange).toHaveBeenLastCalledWith(null); expect(onClose).toHaveBeenCalled();
+  });
 });

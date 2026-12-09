@@ -38,6 +38,20 @@ describe('SetupScreen', () => {
     setup(['setup', 'fleet'], { snapshot }); await screen.findByRole('dialog', { name: 'Your force' }); expect(screen.getByText('Test ship')).toBeTruthy(); expect(screen.queryByText('Other ship')).toBeNull();
   });
   it('test_06_the_new_ship_route_shows_the_add_ship_editor', async () => { setup(['setup', 'fleet', 'ship', 'new']); expect(await screen.findByRole('dialog', { name: 'Add ship' })).toBeTruthy(); });
+  it('test_13_leaving_the_editor_by_browser_back_keeps_the_draft_for_the_same_ship', async () => {
+    const actions = setupActions(); const noop = vi.fn();
+    const props = { snapshot: makeSnapshot({ rules: blankRulesProfile }), meId: 'p1', seed: defaultShipForm, library: [], actions, openPath: noop, up: noop, closeSheet: noop };
+    const view = render(<SetupScreen {...props} path={['setup', 'fleet', 'ship', 'new']} />);
+    await screen.findByRole('dialog', { name: 'Add ship' });
+    fireEvent.change(screen.getByLabelText('Ship name'), { target: { value: 'Half typed' } });
+    // The browser's back button changes the route without asking the editor anything.
+    view.rerender(<SetupScreen {...props} path={['setup', 'fleet']} />);
+    await screen.findByRole('dialog', { name: 'Your force' });
+    view.rerender(<SetupScreen {...props} path={['setup', 'fleet', 'ship', 'new']} />);
+    await screen.findByRole('dialog', { name: 'Add ship' });
+    expect((screen.getByLabelText('Ship name') as HTMLInputElement).value).toBe('Half typed');
+    expect(screen.getByText('Restored your unsaved changes to this ship.')).toBeTruthy();
+  });
   it('test_07_an_existing_ship_route_shows_the_edit_ship_editor_with_its_name', async () => { setup(['setup', 'fleet', 'ship', 's1'], { snapshot: makeSnapshot({ fleets: [makeFleet()], ships: [makeShip({ name: 'Named ship' })] }) }); expect(await screen.findByRole('dialog', { name: 'Edit ship' })).toBeTruthy(); expect(screen.getByLabelText('Ship name')).toHaveProperty('value', 'Named ship'); });
   it('test_08_a_ship_route_for_a_missing_ship_calls_up', async () => { const { up } = setup(['setup', 'fleet', 'ship', 'missing']); await waitFor(() => expect(up).toHaveBeenCalled()); });
   it('test_09_a_ship_route_for_the_other_players_ship_calls_up', async () => { const { up } = setup(['setup', 'fleet', 'ship', 's2'], { snapshot: makeSnapshot({ fleets: [makeFleet({ id: 'f2', ownerParticipantId: 'p2' })], ships: [makeShip({ id: 's2', fleetId: 'f2' })] }) }); await waitFor(() => expect(up).toHaveBeenCalled()); });

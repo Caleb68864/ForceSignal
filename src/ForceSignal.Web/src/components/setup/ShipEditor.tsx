@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { ShipHullFields, ShipIdentityFields, ShipStartFields, ShipWeaponFields, captureShipState, shipFormFromShip } from '../ShipCard.tsx';
 import { SetupSheet } from './SetupSheet.tsx';
 import type { Fleet, RulesProfile, Ship, ShipForm } from '../../types.ts';
@@ -6,15 +6,20 @@ import './ShipEditor.css';
 
 const steps = ['Identity and drive', 'Hull and systems', 'Weapons', 'Start position'];
 
-export function ShipEditor({ ship, fleets, rules, seed, onSave, onClose }: {
+export function ShipEditor({ ship, fleets, rules, seed, draft, onDraftChange, onSave, onClose }: {
   ship: Ship | null;
   fleets: Fleet[];
   rules?: RulesProfile;
   seed: ShipForm;
+  /** Unsaved changes kept from an earlier visit to this same ship, so a browser back does not lose them. */
+  draft?: ShipForm | null;
+  /** Called with the unsaved form while it differs from what the editor opened with, and null once it matches or is discarded. */
+  onDraftChange?: (form: ShipForm | null) => void;
   onSave: (form: ShipForm, fleetId: string | null) => Promise<string | null>;
   onClose: () => void;
 }): ReactElement {
-  const [form, setForm] = useState<ShipForm>(() => ship ? shipFormFromShip(ship) : seed);
+  const [form, setForm] = useState<ShipForm>(() => draft ?? (ship ? shipFormFromShip(ship) : seed));
+  const [restored] = useState(() => draft != null);
   const [initialForm] = useState(() => ship ? shipFormFromShip(ship) : seed);
   const [step, setStep] = useState(0);
   const [pending, setPending] = useState(false);
@@ -23,8 +28,11 @@ export function ShipEditor({ ship, fleets, rules, seed, onSave, onClose }: {
   const [openedWith] = useState(() => ship ? JSON.stringify(captureShipState(ship)) : '');
   const dirty = JSON.stringify(form) !== JSON.stringify(initialForm);
   const drifted = ship != null && JSON.stringify(captureShipState(ship)) !== openedWith;
+  // Kept outside this component: the browser's back button leaves without asking, and the draft must survive that.
+  useEffect(() => { onDraftChange?.(dirty ? form : null); }, [form, dirty, onDraftChange]);
   const close = () => {
-    if (!dirty || window.confirm('Discard your changes to this ship?')) onClose();
+    if (!dirty) { onClose(); return; }
+    if (window.confirm('Discard your changes to this ship?')) { onDraftChange?.(null); onClose(); }
   };
   const save = async () => {
     if (pending) return;
@@ -33,7 +41,7 @@ export function ShipEditor({ ship, fleets, rules, seed, onSave, onClose }: {
     setError('');
     try {
       const result = await onSave(form, fleets.length === 0 ? null : fleetId);
-      if (result === null) onClose();
+      if (result === null) { onDraftChange?.(null); onClose(); }
       else setError(result);
     } finally { setPending(false); }
   };
@@ -44,6 +52,7 @@ export function ShipEditor({ ship, fleets, rules, seed, onSave, onClose }: {
     {step < 3 && (dirty || !ship) ? <button className="ghost" type="button" disabled={pending} onClick={() => void save()}>Save ship</button> : null}
   </div>}>
     <ol className="ship-steps" aria-label="Ship editor steps">{steps.map((name, index) => <li key={name}><button type="button" aria-current={step === index ? 'step' : undefined} onClick={() => setStep(index)}>{name}</button></li>)}</ol>
+    {restored ? <p role="status" className="privacy">Restored your unsaved changes to this ship.</p> : null}
     {drifted ? <p className="editor-drift" role="alert">{ship?.name} changed while this was open - most likely damage resolving. Saving now writes the numbers as they were when you started editing and will undo those changes.</p> : null}
     {error ? <p role="alert" className="setup-error">{error}</p> : null}
     <div className="profile-fields ship-step-fields">

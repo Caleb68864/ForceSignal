@@ -52,7 +52,7 @@ This queue built the Full Thrust setup board with four cards and full-screen she
 
 - The ship editor clamps hull to 1 or more, so hull 0 (a D9 warning case) can only come from an import; the e2e uses thrust 0 with no weapons.
 - The Play Map and Log tabs are not on the setup screen.
-- Browser back from the ship editor discards its draft without asking.
+- Browser back from the ship editor cannot be intercepted to ask, so the unsaved draft is kept in `SetupScreen` and restored (with a note) when the same ship is opened again; the close button still asks.
 - The Start battle confirmation text still lists warnings in its own wording.
 
 **Next.** Phases 4 and 5 replace the play and ground bodies; `screen.ts` routes and `setupStatus` are the pattern to follow.
