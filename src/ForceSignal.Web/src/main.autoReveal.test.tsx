@@ -62,6 +62,8 @@ async function open(snapshot: MatchSnapshot, drafts: Record<string, typeof inven
   await import('./main.tsx');
   await waitFor(() => expect(get).toHaveBeenCalledWith(`/api/matches/${testSession.matchId}/snapshot`, testSession.participantToken));
   await waitFor(() => expect(screen.queryByText('Loading match…')).toBeNull());
+  // The play screen is a lazy chunk: let it finish loading so React does not render it after the test ends.
+  await screen.findByRole('navigation', { name: 'Battle views' });
   return async (next: MatchSnapshot) => {
     get.mockResolvedValueOnce(next);
     await act(async () => { hub.notify?.(next.matchId, next.version, 'test'); });
