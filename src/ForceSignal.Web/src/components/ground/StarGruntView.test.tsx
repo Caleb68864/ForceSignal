@@ -6,10 +6,18 @@ import { ApiRequestError } from '../../lib/api.ts';
 import type { GameHandle, StarGruntSnapshot } from '../../types.ts';
 import { StarGruntView } from './StarGruntView.tsx';
 
+async function clickFireForm() {
+  if (document.querySelector('.ground-action-picker button[aria-pressed="true"]')?.textContent !== 'Fire') {
+    fireEvent.click(await screen.findByRole('button', { name: 'Fire', pressed: false }));
+  }
+  fireEvent.click(document.querySelector('.ground-action-submit button') as HTMLButtonElement);
+}
+
 const readGame = vi.fn<(game: GameHandle) => Promise<StarGruntSnapshot>>();
 const addUnit = vi.fn<(game: GameHandle, unit: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
 const fightMelee = vi.fn<(game: GameHandle, request: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
 const createGame = vi.fn<(name: string, profile?: Record<string, unknown>) => Promise<GameHandle & { snapshot: StarGruntSnapshot }>>();
+const setProfile = vi.fn<(game: GameHandle, profile: Record<string, unknown> | null) => Promise<StarGruntSnapshot>>();
 const fire = vi.fn<(game: GameHandle, request: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
 const confidenceTest = vi.fn<(game: GameHandle, unitId: string, threat: number) => Promise<StarGruntSnapshot>>();
 // The live link to other devices is covered in groundLive.test.ts. Here it must not reach for a
@@ -21,7 +29,9 @@ vi.mock('../../lib/starGruntApi.ts', () => ({
   readGame: (game: GameHandle) => readGame(game),
   addUnit: (game: GameHandle, unit: Record<string, unknown>) => addUnit(game, unit),
   fightMelee: (game: GameHandle, request: Record<string, unknown>) => fightMelee(game, request),
-  createGame: (name: string, profile?: Record<string, unknown>) => createGame(name, profile),
+  createGame: (name: string, profile?: Record<string, unknown>) => profile === undefined ? createGame(name) : createGame(name, profile),
+  replaceUnit: vi.fn(),
+  setProfile: (game: GameHandle, profile: Record<string, unknown> | null) => setProfile(game, profile),
 }));
 
 const handle: GameHandle = { gameId: 'game-1', token: 'token-1' };
@@ -67,13 +77,14 @@ const wholeUnit = `{
 /** The same unit from a server that did not send rosters. Only `figures` differs. */
 const unitWithNoRoster = wholeUnit.replace('"figures": [{ "armourDie": 12 }, { "armourDie": 12 }],', '');
 
-async function open(unitJson: string, profileJson?: string) {
+async function open(unitJson: string, profileJson?: string, turnNumber = 0) {
   localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
-  readGame.mockResolvedValue(
-    profileJson === undefined ? snapshotFrom(unitJson) : snapshotFrom(unitJson, profileJson));
+  const current = profileJson === undefined ? snapshotFrom(unitJson) : snapshotFrom(unitJson, profileJson);
+  readGame.mockResolvedValue({ ...current, turnNumber, phase: turnNumber ? 'Activating' : current.phase });
   render(<StarGruntView />);
   // Reached-the-subject: the game really opened, so the Export button below is on a live game.
   expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
+  if (turnNumber === 0) fireEvent.click(screen.getByLabelText('Edit Forces'));
 }
 
 /**
@@ -162,6 +173,7 @@ describe('StarGrunt add-a-squad panel', () => {
     expect(screen.queryByRole('button', { name: 'Add Squad' })).toBeNull();
     expect(screen.queryByLabelText('Add a unit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Import Force' })).toBeNull();
+    fireEvent.click(screen.getByText('Numbers', { selector: 'button' }));
     expect(screen.getByRole('button', { name: 'Export blue' })).toBeTruthy();
   });
 
@@ -253,7 +265,7 @@ describe('StarGrunt close assault', () => {
   /** Two units with one of them activated, which is what puts the assault panel on screen. */
   function assaultSnapshot(): StarGruntSnapshot {
     const snapshot = snapshotFrom(`${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`);
-    return { ...snapshot, activatingUnitId: 'alpha' };
+    return { ...snapshot, turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' };
   }
 
   async function openAssault() {
@@ -261,6 +273,7 @@ describe('StarGrunt close assault', () => {
     readGame.mockResolvedValue(assaultSnapshot());
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close assault' }));
   }
 
   it('sends the power armour the table said its men are wearing', async () => {
@@ -331,8 +344,12 @@ describe('StarGrunt range table', () => {
     return { ...handle, snapshot: { ...snapshotFrom(wholeUnit), profile } };
   }
 
-  it('opens with every entry showing as not entered', () => {
+  it('opens with every entry showing as not entered', async () => {
+    localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
+    readGame.mockResolvedValue(snapshotFrom(wholeUnit, '"profile": { "bandWidths": [], "rangeDice": [] },'));
     render(<StarGruntView />);
+    await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
+    fireEvent.click(screen.getByLabelText('Edit Numbers'));
 
     const range = screen.getByLabelText('Range die, 1 band out') as HTMLSelectElement;
     expect(range.value).toBe('');
@@ -348,38 +365,39 @@ describe('StarGrunt range table', () => {
   it('starts a game with no table at all when nothing was entered', async () => {
     createGame.mockResolvedValue(created({ bandWidths: [], rangeDice: [] }));
     render(<StarGruntView />);
-
+    fireEvent.change(screen.getByLabelText('Game name'), { target: { value: 'Hill 43' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
 
     expect(await screen.findByText(/Started Hill 43/, { selector: '.next-step-notice span' })).toBeTruthy();
-    expect(createGame.mock.calls[0][1]).toBeUndefined();
-    // And the game screen says so, warning-styled, before anybody fires.
-    const summary = screen.getByText(/^Range table:/);
-    expect(summary.textContent).toMatch(/first shot will be refused/);
-    expect(summary.className).toMatch(/warning/);
+    expect(createGame).toHaveBeenCalledWith('Hill 43');
+    expect(screen.getByText('Range table not entered')).toBeTruthy();
   });
 
   it('sends exactly the entries that were typed in', async () => {
     // The control that must be accepted: a form that could not send a table would pass both tests
     // above and leave every game refusing its first shot. Invented numbers.
-    createGame.mockResolvedValue(created({ bandWidths: [{ qualityDie: 8, inches: 7 }], rangeDice: [{ bandsOut: 2, die: 4 }] }));
+    createGame.mockResolvedValue(created({ bandWidths: [], rangeDice: [] }));
+    setProfile.mockResolvedValue(snapshotFrom(wholeUnit, '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 7 }], "rangeDice": [{ "bandsOut": 1, "die": 4 }, { "bandsOut": 2, "die": 6 }], "hardCoverShift": 0 },'));
     render(<StarGruntView />);
-
+    fireEvent.change(screen.getByLabelText('Game name'), { target: { value: 'Hill 43' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    await screen.findByText('Range table not entered');
+    fireEvent.click(screen.getByLabelText('Edit Numbers'));
     fireEvent.change(screen.getByLabelText('Band for D8 troops, inches'), { target: { value: '7' } });
     fireEvent.change(screen.getByLabelText('Range die, 1 band out'), { target: { value: '4' } });
     // Filling the first row puts the second on screen.
     fireEvent.change(screen.getByLabelText('Range die, 2 bands out'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Hard cover, rungs'), { target: { value: '0' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save numbers' }));
 
-    expect(await screen.findByText(/Started Hill 43/, { selector: '.next-step-notice span' })).toBeTruthy();
-    expect(createGame.mock.calls[0][1]).toEqual({
+    await waitFor(() => expect(setProfile).toHaveBeenCalled());
+    expect(createGame).toHaveBeenCalledWith('Hill 43');
+    expect(setProfile.mock.calls[0][1]).toEqual({
       bandWidths: [{ qualityDie: 8, inches: 7 }],
       rangeDice: [{ bandsOut: 1, die: 4 }, { bandsOut: 2, die: 6 }],
       hardCoverShift: 0,
     });
-    const summary = screen.getByText(/^Range table:/);
-    expect(summary.className).not.toMatch(/warning/);
+    expect(screen.getByText('Numbers')).toBeTruthy();
   });
 });
 
@@ -398,7 +416,7 @@ describe('StarGrunt status line after a shot', () => {
   function firingSnapshot(log: string[] = []): StarGruntSnapshot {
     const armed = wholeUnit.replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
     const snapshot = snapshotFrom(`${armed},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`);
-    return { ...snapshot, activatingUnitId: 'alpha', log };
+    return { ...snapshot, turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha', log };
   }
 
   it('shows what the shot logged, not the refusal before it', async () => {
@@ -410,10 +428,10 @@ describe('StarGrunt status line after a shot', () => {
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     expect(await screen.findByText('No range die was entered for that band.', { selector: '.next-step-notice span' })).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
     expect(document.querySelector('.next-step-notice')?.getAttribute('role')).toBe('status');
   });
@@ -429,7 +447,7 @@ describe('StarGrunt status line after a shot', () => {
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
   });
 
@@ -443,7 +461,7 @@ describe('StarGrunt status line after a shot', () => {
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
   });
 });
@@ -459,11 +477,12 @@ describe('StarGrunt log', () => {
   it('draws only the newest 300 lines of a long log, and says so', async () => {
     const log = Array.from({ length: 350 }, (_, index) => `entry ${index}`);
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
-    readGame.mockResolvedValue({ ...snapshotFrom(wholeUnit), log });
+    readGame.mockResolvedValue({ ...snapshotFrom(wholeUnit), turnNumber: 1, phase: 'Activating', log });
 
     const { container } = render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
+    fireEvent.click(screen.getByText('Log', { selector: 'button' }));
     const lines = container.querySelectorAll('[aria-label="StarGrunt log"] li');
     expect(lines.length).toBe(300);
     expect(lines[0].textContent).toBe('entry 50');
@@ -483,7 +502,7 @@ describe('StarGrunt unit cards are told apart', () => {
   afterEach(cleanup);
 
   it('names the unit in every button on its card', async () => {
-    await open(`${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`);
+    await open(`${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`, undefined, 1);
 
     for (const name of ['Alpha Squad', 'Bravo Squad']) {
       expect(screen.getByRole('button', { name: `Activate ${name}` })).toBeTruthy();
@@ -510,7 +529,7 @@ describe('StarGrunt targets (playtest M2)', () => {
       .replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
     const friend = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "red-b", "name": "Red Bravo", "side": "red"');
     const enemy = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "blue-a", "name": "Blue Alpha", "side": "blue"');
-    return { ...snapshotFrom(`${armed},${friend},${enemy}`), activatingUnitId: 'red-a' };
+    return { ...snapshotFrom(`${armed},${friend},${enemy}`), turnNumber: 1, phase: 'Activating', activatingUnitId: 'red-a' };
   }
 
   async function openRed() {
@@ -518,6 +537,7 @@ describe('StarGrunt targets (playtest M2)', () => {
     readGame.mockResolvedValue(redActivating());
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fire', pressed: false }));
   }
 
   it('offers the enemy first, says whose each unit is, and fires on the enemy by default', async () => {
@@ -528,7 +548,7 @@ describe('StarGrunt targets (playtest M2)', () => {
     expect(options[0]).toContain('Blue Alpha (blue)');
     expect(options[1]).toContain('Red Bravo (red) · own side');
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     await waitFor(() => expect(fire).toHaveBeenCalled());
     expect(fire.mock.calls[0][1]).toMatchObject({ targetId: 'blue-a' });
   });
@@ -540,11 +560,11 @@ describe('StarGrunt targets (playtest M2)', () => {
     const targetSelect = screen.getByLabelText('Red Alpha fire').querySelectorAll('select')[0];
     fireEvent.change(targetSelect, { target: { value: 'red-b' } });
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     expect(confirm.mock.calls[0][0]).toContain("Red Bravo is on red, Red Alpha's own side");
     expect(fire).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    await clickFireForm();
     await waitFor(() => expect(fire).toHaveBeenCalledTimes(1));
     expect(fire.mock.calls[0][1]).toMatchObject({ targetId: 'red-b' });
     confirm.mockRestore();
@@ -562,7 +582,7 @@ describe('StarGrunt confidence test (playtest M8)', () => {
   afterEach(cleanup);
 
   it('refuses to test with no threat level picked, and tests at the one picked', async () => {
-    await open(wholeUnit);
+    await open(wholeUnit, undefined, 1);
     confidenceTest.mockResolvedValue(snapshotFrom(wholeUnit));
 
     fireEvent.click(screen.getByRole('button', { name: 'Confidence test for Alpha Squad' }));
@@ -584,7 +604,7 @@ describe('StarGrunt says one word for one state (playtest m7)', () => {
   afterEach(cleanup);
 
   it('never says Scattered: the state is Disorganised, the way back Reorganise', async () => {
-    await open(wholeUnit);
+    await open(wholeUnit, undefined, 1);
 
     expect(screen.queryByText(/scattered/i)).toBeNull();
     expect(screen.getByText('Mark Disorganised', { selector: 'button' })).toBeTruthy();
@@ -605,7 +625,7 @@ describe('StarGrunt roster (playtest m20)', () => {
     const blueTwo = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad"', '"id": "beta", "name": "Beta Squad"')
       .replace('"canActivate": true, "activationBlocker": null', '"canActivate": false, "activationBlocker": "Alpha Squad is still activated."');
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
-    readGame.mockResolvedValue({ ...snapshotFrom(`${red},${wholeUnit},${blueTwo}`), activatingUnitId: 'alpha' });
+    readGame.mockResolvedValue({ ...snapshotFrom(`${red},${wholeUnit},${blueTwo}`), turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' });
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
@@ -631,7 +651,7 @@ describe('StarGrunt shots past effective range (playtest m21)', () => {
     const armed = wholeUnit.replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
     const enemy = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"');
     const table = '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 12 }], "rangeDice": [], "effectiveBands": 2, "lowestLeadershipValue": 2, "highestLeadershipValue": 5 },';
-    const game = { ...snapshotFrom(`${armed},${enemy}`, table), activatingUnitId: 'alpha' };
+    const game = { ...snapshotFrom(`${armed},${enemy}`, table), turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' };
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue(game);
     fire.mockResolvedValue(game);
@@ -639,12 +659,13 @@ describe('StarGrunt shots past effective range (playtest m21)', () => {
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Fire', pressed: false }));
     fireEvent.change(screen.getByLabelText('Range'), { target: { value: '36' } });
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    fireEvent.click(document.querySelector('.ground-action-submit button') as HTMLButtonElement);
     expect(confirm.mock.calls[0][0]).toContain('past effective range: 3 bands out');
     expect(fire).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText('Fire', { selector: 'button' }));
+    fireEvent.click(document.querySelector('.ground-action-submit button') as HTMLButtonElement);
     await waitFor(() => expect(fire).toHaveBeenCalledTimes(1));
     confirm.mockRestore();
   });

@@ -1,11 +1,26 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchSnapshot, Session } from './types.ts';
 import { draftsKey, sessionKey } from './constants.ts';
 
 const get = vi.fn<(path: string, token?: string) => Promise<unknown>>();
 const post = vi.fn<(path: string, body?: unknown, token?: string) => Promise<unknown>>();
+
+const mountedRoots: Root[] = [];
+vi.mock('react-dom/client', async (importActual) => {
+  const actual = await importActual<typeof import('react-dom/client')>();
+  return {
+    ...actual,
+    createRoot: (...args: Parameters<typeof actual.createRoot>) => {
+      const created = actual.createRoot(...args);
+      mountedRoots.push(created);
+      return created;
+    },
+  };
+});
+
 let failReveal = false;
 vi.mock('./lib/api.ts', async (importActual) => ({
   ...await importActual<typeof import('./lib/api.ts')>(),
@@ -72,7 +87,13 @@ async function open(snapshot: MatchSnapshot, drafts: Record<string, typeof inven
 }
 
 beforeEach(() => { get.mockReset(); post.mockReset(); failReveal = false; hub.notify = undefined; });
-afterEach(() => { document.body.innerHTML = ''; localStorage.clear(); });
+afterEach(() => {
+  act(() => {
+    for (const root of mountedRoots.splice(0)) root.unmount();
+  });
+  document.body.innerHTML = '';
+  localStorage.clear();
+});
 
 describe('orders reveal on this device', () => {
   it('test_01_the_phase_turning_to_orders_locked_posts_one_reveal_for_each_locked_ship_of_mine', async () => {

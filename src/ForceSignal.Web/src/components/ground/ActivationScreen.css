@@ -1,0 +1,10 @@
+.ground-activation { display: grid; gap: .75rem; padding-bottom: 1rem; }
+.ground-activation > h2 { margin: 0; }
+.ground-activation-summary { color: var(--muted); }
+.ground-action-picker { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ground-action-picker button, .ground-action-submit button { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: inherit; }
+.ground-action-picker button[aria-pressed="true"] { border-color: var(--line-hot); }
+.ground-action-picker small { display: block; color: var(--muted); }
+.ground-action-form { display: grid; gap: .75rem; }
+.ground-action-submit { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ground-refusal { margin: 0; padding: .5rem .75rem; border-left: 3px solid var(--red); background: var(--panel-2); }

@@ -135,6 +135,7 @@ async function open(snapshot: DirtsideSnapshot) {
   mocks.readGame.mockResolvedValue(snapshot);
   render(<DirtsideView />);
   await screen.findByText('Reopened Ridge Line.');
+  fireEvent.click(screen.getByRole('button', { name: 'Assault' }));
 }
 
 describe('Dirtside close assault, keyboard focus', () => {
@@ -218,7 +219,7 @@ describe('Dirtside close assault, keyboard focus', () => {
   it('test_08_does_not_take_focus_from_a_control_outside_the_panel', async () => {
     mocks.fightAssaultRound.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingAftermath') }));
     await open(snapshotWith({ assault: assaultAt('AwaitingRound') }));
-    const outside = screen.getAllByRole('button').find((button) => !panel().contains(button) && !(button as HTMLButtonElement).disabled);
+    const outside = screen.getAllByRole('button').find((button) => !panel().contains(button) && !(button as HTMLButtonElement).disabled && button.getAttribute('aria-label') !== 'Dismiss message');
     expect(outside).toBeTruthy();
     if (!outside) {
       throw new Error('Expected an enabled button outside the assault panel.');

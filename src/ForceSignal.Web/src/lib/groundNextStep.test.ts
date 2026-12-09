@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { groundNextStep, phaseWords } from './groundNextStep.ts';
+import { bothSides } from './groundSide.ts';
 
 const base = { turnNumber: 1, sides: ['blue', 'red'], unitCount: 2 };
 
 describe('where a ground turn has got to', () => {
   it('test_01_the_concluded_step_says_game_over_and_has_no_primary_action', () => {
     expect(groundNextStep({ ...base, phase: 'Activating', concluded: { concludedBy: 'a device' } }, 'unit'))
-      .toEqual({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null });
+      .toMatchObject({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null });
   });
   it('names the phase in words, and shows a name it does not know as sent', () => {
     expect(phaseWords('ChoosingFirstActivator')).toBe('Choosing who goes first');
@@ -38,6 +39,43 @@ describe('where a ground turn has got to', () => {
     const step = groundNextStep({ ...base, turnNumber: 3, phase: 'TurnEnded' }, 'unit');
     expect(step.heading).toBe('Turn 3 · Turn over');
     expect(step.you).toBe('Begin Turn to start turn 4.');
+  });
+});
+
+describe('which side this phone plays', () => {
+  const side = (name: string) => ({ kind: 'side' as const, side: name });
+  it('test_01_no_preference_is_always_your_move', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', activeSide: 'red' }, 'unit').yourMove).toBe(true);
+    expect(groundNextStep({ ...base, phase: 'Activating', activeSide: 'red' }, 'unit').waiting).toBeNull();
+  });
+  it('test_02_both_sides_is_always_your_move', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', activeSide: 'red' }, 'unit', bothSides)).toMatchObject({ yourMove: true, waiting: null });
+  });
+  it('test_03_choose_first_names_the_chooser', () => {
+    const turn = { ...base, phase: 'ChoosingFirstActivator', firstActivationChooser: 'red' };
+    expect(groundNextStep(turn, 'unit', side('blue'))).toMatchObject({ yourMove: false, waiting: 'Waiting for red' });
+    expect(groundNextStep(turn, 'unit', side('red'))).toMatchObject({ yourMove: true, waiting: null });
+  });
+  it('test_04_activate_and_pass_follow_the_active_side', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', activeSide: 'red' }, 'unit', side('blue'))).toMatchObject({ yourMove: false, waiting: 'Waiting for red' });
+    expect(groundNextStep({ ...base, phase: 'Activating', activeSide: 'red', units: [{ side: 'red', canActivate: false, hasActivated: true }, { side: 'blue', canActivate: true, hasActivated: false }] }, 'unit', side('blue'))).toMatchObject({ primary: 'pass', yourMove: false, waiting: 'Waiting for red' });
+  });
+  it('test_05_end_activation_follows_the_activating_side', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', activatingName: 'Anvil', activatingSide: 'red' }, 'unit', side('blue'))).toMatchObject({ primary: 'end-activation', yourMove: false, waiting: 'Waiting for red' });
+  });
+  it('test_06_begin_turn_and_end_turn_are_anyones', () => {
+    expect(groundNextStep({ ...base, phase: 'NotStarted' }, 'unit', side('blue'))).toMatchObject({ yourMove: true, waiting: null });
+    expect(groundNextStep({ ...base, phase: 'Activating', units: [{ side: 'blue', canActivate: false, hasActivated: true }] }, 'unit', side('blue'))).toMatchObject({ primary: 'end-turn', yourMove: true, waiting: null });
+  });
+  it('test_07_a_concluded_game_waits_for_nobody', () => {
+    expect(groundNextStep({ ...base, phase: 'Activating', concluded: { concludedBy: 'red' } }, 'unit', side('blue'))).toMatchObject({ yourMove: true, waiting: null });
+  });
+  it('test_08_existing_wording_is_unchanged_with_a_preference', () => {
+    const turn = { ...base, phase: 'Activating', activeSide: 'red' };
+    const plain = groundNextStep(turn, 'unit');
+    const preferred = groundNextStep(turn, 'unit', side('blue'));
+    expect(preferred.heading).toBe(plain.heading);
+    expect(preferred.you).toBe(plain.you);
   });
 });
 

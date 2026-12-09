@@ -312,7 +312,7 @@ describe('DirtsideView status line', () => {
   afterEach(cleanup);
 
   function status() {
-    return document.querySelector('.next-step-notice')?.textContent ?? '';
+    return document.querySelector('.next-step-notice span')?.textContent ?? '';
   }
 
   it('says the turn ended rather than repeating an older entry when ending it logs nothing', async () => {
@@ -376,51 +376,39 @@ describe('DirtsideView firer walk', () => {
 
   afterEach(cleanup);
 
-  it('sends the walk typed on the create screen', async () => {
-    createGame.mockResolvedValue({ ...handle, snapshot: { ...snapshot, profile } });
-
-    render(<DirtsideView />);
-    fireEvent.change(screen.getByLabelText('Firer walk: rungs up at close'), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText('Rungs down at long'), { target: { value: '0' } });
-    fireEvent.change(screen.getByLabelText('Rungs down moving over half'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
-
-    await waitFor(() => expect(createGame).toHaveBeenCalled());
-    expect(createGame.mock.calls[0][2]).toMatchObject({
-      firerWalk: { rungsUpAtClose: 2, rungsDownAtLong: 0, rungsDownMovingOverHalf: 3 },
-    });
-  });
-
-  it('asks before starting a game that will play the built-in walk, and starts nothing on a no', async () => {
-    // The walk is the one entry the server fills in itself; a table that never saw the boxes would
-    // play the app's rungs without knowing. Asked rather than refused, so no flow is broken.
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-    createGame.mockResolvedValue({ ...handle, snapshot: { ...snapshot, profile } });
+  it('starts with a name and keeps the firer walk on the setup board', async () => {
+    createGame.mockResolvedValue({ ...handle, snapshot: { ...snapshot, turnNumber: 0, profile } });
 
     render(<DirtsideView />);
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
 
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0][0]).toContain('built-in firer walk');
-    expect(createGame).not.toHaveBeenCalled();
-    expect(screen.getByText(/Enter your firer walk, or start again/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
     await waitFor(() => expect(createGame).toHaveBeenCalledTimes(1));
-    confirm.mockRestore();
+    expect(createGame.mock.calls[0]?.[0]).toBe('Dirtside');
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    expect(screen.getByLabelText('Firer walk: rungs up at close')).toBeTruthy();
   });
 
-  it('does not ask when the walk was entered', async () => {
+  it('does not ask about the built-in walk while starting a game', async () => {
     const confirm = vi.spyOn(window, 'confirm');
     createGame.mockResolvedValue({ ...handle, snapshot: { ...snapshot, profile } });
 
     render(<DirtsideView />);
-    fireEvent.change(screen.getByLabelText('Firer walk: rungs up at close'), { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText('Rungs down at long'), { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText('Rungs down moving over half'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
 
     await waitFor(() => expect(createGame).toHaveBeenCalledTimes(1));
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('does not send a profile or ask at start when walk fields have not been opened', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    createGame.mockResolvedValue({ ...handle, snapshot: { ...snapshot, profile } });
+
+    render(<DirtsideView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+
+    await waitFor(() => expect(createGame).toHaveBeenCalledTimes(1));
+    expect(createGame.mock.calls[0]?.[0]).toBe('Dirtside');
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
   });
@@ -431,6 +419,8 @@ describe('DirtsideView firer walk', () => {
 
     render(<DirtsideView />);
 
+    await screen.findByText('Reopened Ridge Line.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Numbers' }));
     const line = await screen.findByText(/playing the built-in firer walk/);
     expect(line.className).toContain('warning');
   });
@@ -454,6 +444,7 @@ describe('DirtsideView battle log', () => {
     const { container } = render(<DirtsideView />);
     await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' });
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
     const lines = container.querySelectorAll('[aria-label="Battle log"] li');
     expect(lines.length).toBe(300);
     expect(lines[0].textContent).toBe('entry 50');
@@ -488,11 +479,16 @@ describe('DirtsideView says what to do next', () => {
 describe('DirtsideView in words (playtest m6)', () => {
   afterEach(cleanup);
 
-  it('labels the posture and chit rows in words, not code names', () => {
+  it('labels the posture rows in words, not code names', async () => {
     localStorage.clear();
+    localStorage.setItem(dirtsideGameKey, JSON.stringify(handle));
+    readGame.mockResolvedValue({ ...snapshot, turnNumber: 0, sides: ['blue', 'red'] });
     render(<DirtsideView />);
-
+    await screen.findByText('Ridge Line');
+    fireEvent.click(screen.getByLabelText('Edit Die tables'));
     expect(screen.getByLabelText('Hull down')).toBeTruthy();
+    fireEvent.click(screen.getByText('Back to the board'));
+    fireEvent.click(screen.getByLabelText('Edit Chit pot'));
     expect(screen.getByLabelText('Systems down (target)')).toBeTruthy();
     expect(screen.queryByText('HullDown')).toBeNull();
     expect(screen.queryByText('SystemsDownTarget')).toBeNull();

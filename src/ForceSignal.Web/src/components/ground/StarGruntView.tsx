@@ -9,7 +9,7 @@
  * because that is how the game is played: with a tape measure and an eyeball.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { starGruntGameKey } from '../../constants.ts';
 import { ApiRequestError, newId, readStored, writeStorage } from '../../lib/api.ts';
 import { fromForceFile, toForceFile } from '../../lib/forceIo.ts';
@@ -24,6 +24,7 @@ import { useGroundLive } from '../../lib/groundLive.ts';
 import type { GroundStatus } from '../../lib/screen.ts';
 import * as api from '../../lib/starGruntApi.ts';
 import type { StarGruntProfileDraft } from '../../lib/starGruntProfile.ts';
+import { listGroundProfiles, saveGroundProfile, forgetGroundProfile, starGruntDraftFrom, starGruntDraftFromProfile } from '../../lib/groundProfileStore.ts';
 import {
   pastEffectiveRange,
   emptyStarGruntProfileDraft,
@@ -33,11 +34,22 @@ import {
   visibleBandRows,
 } from '../../lib/starGruntProfile.ts';
 import type { GameHandle, StarGruntRulesProfile, StarGruntSnapshot, StarGruntUnit } from '../../types.ts';
+import { useScrollRestore } from './useScrollRestore.ts';
 import { GroundLog } from './GroundLog.tsx';
 import { GroundNextStep, primaryWhen } from './GroundNextStep.tsx';
 import { groundNextStep } from '../../lib/groundNextStep.ts';
 import { GroundJoin, GroundShare } from './GroundShare.tsx';
 import { Explain } from './Explain.tsx';
+import { GroundSetupBoard } from './GroundSetupBoard.tsx';
+import { GroundSidePicker } from './GroundSidePicker.tsx';
+import { useGroundSide } from './useGroundSide.ts';
+import { sideWords } from '../../lib/groundSide.ts';
+import { ActivationScreen, ActionForm } from './ActivationScreen.tsx';
+import { GroundTabs } from './GroundTabs.tsx';
+import { debriefFromStarGrunt, logExportName, logExportText } from './groundDebrief.ts';
+
+const GroundMenu = lazy(() => import('./GroundMenu.tsx').then((m) => ({ default: m.GroundMenu })));
+const GroundDebriefScreen = lazy(() => import('./GroundDebriefScreen.tsx').then((m) => ({ default: m.GroundDebriefScreen })));
 const covers = ['None', 'Soft', 'Hard'];
 // Only the actions that are pure declarations live here. Anything that rolls or names another unit
 // - firing, shaking off suppression, rallying, reorganising - has a command and a button of its own,
@@ -170,7 +182,7 @@ const threatLevels = [0, 1, 2, 3, 4, 5, 6];
  */
 const unentered = 0;
 
-export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus | null) => void } = {}) {
+export function StarGruntView({ onStatus, menuOpen, onCloseMenu, onHome }: { onStatus?: (status: GroundStatus | null) => void; menuOpen?: boolean; onCloseMenu?: () => void; onHome?: () => void } = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
   const [handle, setHandle] = useState<GameHandle | null>(() => readStored(starGruntGameKey, normalizeGameHandle));
   const [snapshot, setSnapshot] = useState<StarGruntSnapshot | null>(null);
@@ -180,8 +192,11 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
   // The ref is what actually stops a double tap: two clicks in the same frame both read the old
   // state, and `disabled={busy}` only takes effect after the re-render.
   const busyRef = useRef(false);
-  const [gameName, setGameName] = useState('Hill 43');
-  const [joinText, setJoinText] = useState('');
+  const [gameName, setGameName] = useState('');
+  const [savedProfiles, setSavedProfiles] = useState(() => listGroundProfiles('stargrunt'));
+  const [selectedSaved, setSelectedSaved] = useState('');
+  const [savedName, setSavedName] = useState('');
+  const [sheet, setSheet] = useState<'numbers' | 'forces' | 'device' | null>(null);
   const [unitForm, setUnitForm] = useState<UnitForm>(newUnitForm);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -190,6 +205,10 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
   const [threatLevel, setThreatLevel] = useState(newThreatLevel);
   const [assault, setAssault] = useState(newAssaultForm);
   const [shot, setShot] = useState<ShotForm>(newShotForm);
+  const [activationForm, setActivationForm] = useState('actions');
+  const [gameTab, setGameTab] = useState('roster');
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const previousActivator = useRef<string | null>(null);
   // The range table off the user's own rulebook. Starts empty and stays empty unless they read it
   // in. There is no fallback behind it - a shot that needs an entry nobody made is refused, naming
   // it - which is why the form says so rather than letting them find out mid-firefight.
@@ -224,13 +243,16 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
   }
 
   function say(text: string) {
+    setRefusal(null);
     setMessage(text);
     setMessageIsError(false);
   }
 
   function fail(error: unknown) {
     // A refusal is the server's sentence, shown as written rather than reworded here.
-    setMessage(error instanceof ApiRequestError ? error.message : 'That did not work.');
+    const text = error instanceof ApiRequestError ? error.message : 'That did not work.';
+    setRefusal(text);
+    setMessage(text);
     setMessageIsError(true);
   }
 
@@ -242,9 +264,9 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
    * nothing. It used to be written only when there was a note, and Fire has none - so a refused
    * shot's alert stayed up, still marked as an alert, over the shot that then went through.
    */
-  async function run(work: () => Promise<StarGruntSnapshot>, note?: string) {
+  async function run(work: () => Promise<StarGruntSnapshot>, note?: string): Promise<boolean> {
     if (busyRef.current) {
-      return;
+      return false;
     }
 
     busyRef.current = true;
@@ -254,13 +276,17 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
       const next = await work();
       setSnapshot(next);
       say(note ?? newestLogEntry(before, next) ?? '');
+      return true;
     } catch (error) {
       fail(error);
+      return false;
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
+
+  const [sideChoice, setSideChoice] = useGroundSide('stargrunt', handle?.gameId ?? null, snapshot?.sides ?? []);
 
   /** Opens a game started on another device, from its game code. */
   async function join(joining: GameHandle) {
@@ -304,12 +330,15 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
     busyRef.current = true;
     setBusy(true);
     try {
-      const created = await api.createGame(gameName, toStarGruntProfileInput(profile));
+      const chosen = savedProfiles.find((item) => item.name === selectedSaved);
+      const initial = chosen ? toStarGruntProfileInput(starGruntDraftFrom(chosen.values) ?? emptyStarGruntProfileDraft()) : null;
+      const created = initial ? await api.createGame(gameName, initial) : await api.createGame(gameName);
       const next = { gameId: created.gameId, token: created.token };
       writeStorage(starGruntGameKey, next);
       setHandle(next);
       setSnapshot(created.snapshot);
-      say(`Started ${created.snapshot.name}. Add a squad a side.`);
+      setProfile(starGruntDraftFromProfile(created.snapshot.profile));
+      say(`Started ${created.snapshot.name}. Open the cards to set it up.`);
     } catch (error) {
       fail(error);
     } finally {
@@ -318,12 +347,16 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
     }
   }
 
+  function forgetCurrentGame() {
+    localStorage.removeItem(starGruntGameKey);
+    setHandle(null);
+    setSnapshot(null);
+    say('Start a game to begin.');
+  }
+
   function leave() {
     if (window.confirm('Leave this game on this device? It stays on the server, but this device will not find it again.')) {
-      localStorage.removeItem(starGruntGameKey);
-      setHandle(null);
-      setSnapshot(null);
-      say('Start a game to begin.');
+      forgetCurrentGame();
     }
   }
 
@@ -356,6 +389,7 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
       .catch((error: unknown) => console.warn('[ForceSignal] could not read the ground game after a push', error));
   }, [handle]);
   const link = useGroundLive('stargrunt', snapshot ? handle : null, followChange);
+  useScrollRestore('forcesignal.ground-scroll.stargrunt', snapshot !== null);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   useEffect(() => {
@@ -400,6 +434,14 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
     };
   }, [handle, snapshot]);
 
+  useEffect(() => {
+    if (previousActivator.current !== (snapshot?.activatingUnitId ?? null)) {
+      previousActivator.current = snapshot?.activatingUnitId ?? null;
+      setActivationForm('actions');
+      setRefusal(null);
+    }
+  }, [snapshot?.activatingUnitId]);
+
   if (!handle || !snapshot) {
     return (
       <section className="stargrunt card-module" aria-label="StarGrunt setup">
@@ -408,14 +450,97 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
           Infantry scale. No seats: the game is the table's, and any device given its game code plays
           it. Bring your own rules: every die below is one you read off your own record card.
         </p>
-        {handle ? null : <GroundJoin busy={busy} onJoin={(joining) => void join(joining)} onJoinByCode={(code) => void joinByCode(code)} onTextChange={setJoinText} />}
+        {handle ? null : <GroundJoin busy={busy} onJoin={(joining) => void join(joining)} onJoinByCode={(code) => void joinByCode(code)} />}
         <span className="label module-title">Start a new game</span>
-        <details className="game-numbers new-game" open={joinText.trim() === ''}>
-          <summary>Numbers for a new game</summary>
-        <label>
-          Game name
-          <input value={gameName} onChange={(event) => setGameName(event.target.value)} />
-        </label>
+        <label>Game name<input value={gameName} onChange={(event) => setGameName(event.target.value)} /></label>
+        {savedProfiles.length ? <label>Saved numbers<select value={selectedSaved} onChange={(event) => setSelectedSaved(event.target.value)}><option value="">None - enter them on the board</option>{savedProfiles.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label> : null}
+        <button type="button" disabled={busy || Boolean(handle)} onClick={start}>{handle ? 'Reopening last game...' : 'Start Game'}</button>
+        {handle ? <button className="ghost" type="button" onClick={leave}>Forget Last Game</button> : null}
+        <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
+      </section>
+    );
+  }
+
+  const game = handle;
+  const activating = snapshot.units.find((unit) => unit.id === snapshot.activatingUnitId);
+  const step = groundNextStep({
+    concluded: snapshot.concluded,
+    turnNumber: snapshot.turnNumber,
+    phase: snapshot.phase,
+    sides: snapshot.sides,
+    activeSide: snapshot.activeSide,
+    activatingSide: activating?.side ?? null,
+    activatingName: activating?.name ?? null,
+    firstActivationChooser: snapshot.firstActivationChooser,
+    unitCount: snapshot.units.length,
+    units: snapshot.units.map((unit) => ({
+      side: unit.side,
+      canActivate: unit.canActivate,
+      hasActivated: unit.hasActivated,
+      isOut: unit.figuresAlive <= 0,
+    })),
+  }, 'unit', sideChoice);
+  const displayStep = { ...step, you: !snapshot.concluded && step.yourMove ? `Your move. ${step.you}` : step.you };
+  const canPlay = snapshot.units.length >= 2 && snapshot.sides.length === 2 && !snapshot.concluded;
+  // The server refuses new units once the first turn has begun (`StarGruntGame.WithUnit`).
+  const rosterOpen = snapshot.turnNumber === 0 && !snapshot.concluded;
+  const deviceSide = sideWords(sideChoice);
+  const debrief = debriefFromStarGrunt(snapshot);
+  const menu = menuOpen ? <Suspense fallback={null}><GroundMenu
+    roomCode={snapshot.joinCode ?? null}
+    you={`This phone plays ${deviceSide}`}
+    concluded={Boolean(snapshot.concluded)}
+    busy={busy}
+    onSaveSnapshot={() => {
+      const slug = snapshot.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ground-game';
+      downloadText(`${slug}-snapshot.json`, 'application/json', JSON.stringify(snapshot, null, 2));
+    }}
+    onExportLog={() => downloadText(logExportName(debrief), 'text/plain', logExportText(debrief))}
+    onEndGame={() => void run(() => api.endGame(game, 'a device'), 'Game ended.')}
+    onLeave={() => { forgetCurrentGame(); if (onHome) onHome(); else onCloseMenu?.(); }}
+    onClose={() => onCloseMenu?.()}
+  >
+    <h3>Numbers</h3>
+    <p className={starGruntProfileIsEmpty(snapshot.profile) ? 'constraint-line warning' : 'constraint-line'}>Range table: {starGruntProfileSummary(snapshot.profile)}</p>
+    <GroundSidePicker sides={[...new Set([...snapshot.sides, ...snapshot.units.map((unit) => unit.side)])]} choice={sideChoice} onChange={setSideChoice} />
+    <GroundShare game={game} link={link} joinCode={snapshot.joinCode} />
+  </GroundMenu></Suspense> : null;
+  if (snapshot.concluded) {
+    return <section className="stargrunt" aria-label="StarGrunt game">
+      <div className="card-module"><span className="label module-title">{snapshot.name}</span>
+        <GroundNextStep step={displayStep} notice={{ text: message, isError: messageIsError }} />
+        {menu}
+      </div>
+      <Suspense fallback={null}><GroundDebriefScreen debrief={debrief} onExportLog={() => downloadText(logExportName(debrief), 'text/plain', logExportText(debrief))} onHome={() => onHome?.()} /></Suspense>
+    </section>;
+  }
+  // Enemies first, so the default is one (playtest M2: both red squads shot their own side's unit
+  // because it came first in the roster). Own-side units stay in the list - whether a table allows
+  // fire on them is its rulebook's call - but each option says whose it is, and firing on one asks.
+  const targets = snapshot.units
+    .filter((unit) => unit.id !== activating?.id && unit.figuresAlive > 0)
+    .sort((a, b) => Number(a.side === activating?.side) - Number(b.side === activating?.side));
+  // A target chosen in an earlier activation may be this unit, or gone: fall back to the first.
+  const targetFor = (id: string) => targets.find((unit) => unit.id === id) ?? targets[0];
+  const shotTarget = targetFor(shot.targetId);
+  const assaultTarget = targetFor(assault.defenderId);
+  const withinReachOrConfirmed = () => {
+    const weapon = activating?.weapons.find((candidate) => candidate.name === (shot.weaponName || activating.weapons[0]?.name));
+    const why = activating ? pastEffectiveRange(snapshot.profile, activating.qualityDie, shot.distanceInches, weapon?.isCloseRange ?? false) : null;
+    return !why || window.confirm(`${why} The shot can score nothing. Fire anyway?`);
+  };
+  const againstOwnSide = (target: StarGruntUnit | undefined, doing: string) =>
+    !target || !activating || target.side !== activating.side
+    || window.confirm(`${target.name} is on ${target.side}, ${possessive(activating.name)} own side. ${doing} anyway?`);
+
+  if (snapshot.turnNumber === 0 && !snapshot.concluded) {
+    const profileEmpty = !snapshot.profile || starGruntProfileIsEmpty(snapshot.profile);
+    const sides = [...new Set([...snapshot.sides, ...snapshot.units.map((unit) => unit.side)])];
+    const counts = snapshot.sides.map((side) => `${side}: ${snapshot.units.filter((unit) => unit.side === side).length} units`).join(', ');
+    const forceReady = snapshot.sides.length === 2 && snapshot.sides.every((side) => snapshot.units.some((unit) => unit.side === side));
+    const closeSheet = () => setSheet(null);
+    const savedValue = (item: string) => savedProfiles.find((entry) => entry.name === item);
+    const sheetContent = sheet === 'numbers' ? <>
         <fieldset>
           <legend>Range table</legend>
           <p className="privacy">
@@ -524,63 +649,192 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
             </label>
           </div>
         </fieldset>
-        <button type="button" disabled={busy || Boolean(handle)} onClick={start}>
-          {handle ? 'Reopening last game...' : 'Start Game'}
-        </button>
-        {handle ? <button className="ghost" type="button" onClick={leave}>Forget Last Game</button> : null}
-        </details>
-        <p className={messageIsError ? 'constraint-line ground-status error' : 'constraint-line ground-status'} aria-live="polite" role={messageIsError ? 'alert' : undefined}>{message}</p>
-      </section>
-    );
+      <button type="button" disabled={busy} onClick={() => void run(() => api.setProfile(game, toStarGruntProfileInput(profile) ?? null), 'Numbers saved to the game.').then((ok) => { if (ok) closeSheet(); })}>Save numbers</button>
+      <section className="card-module" aria-label="Saved numbers"><h3>Saved numbers</h3><label>Name<input value={savedName} onChange={(event) => setSavedName(event.target.value)} /></label><button type="button" onClick={() => setSavedProfiles(saveGroundProfile('stargrunt', savedName, profile))}>Save these numbers for later</button><label>Saved set<select value={selectedSaved} onChange={(event) => setSelectedSaved(event.target.value)}><option value="">Choose a set</option>{savedProfiles.map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}</select></label><button type="button" disabled={!savedValue(selectedSaved)} onClick={() => { const item = savedValue(selectedSaved); if (item) { setProfile(starGruntDraftFrom(item.values) ?? emptyStarGruntProfileDraft()); say(`Loaded ${item.name}. Press Save numbers to use them in this game.`); } }}>Load</button><button type="button" disabled={!savedValue(selectedSaved)} onClick={() => setSavedProfiles(forgetGroundProfile('stargrunt', selectedSaved))}>Forget</button></section>
+    </> : sheet === 'device' ? <><GroundSidePicker sides={snapshot.sides} choice={sideChoice} onChange={setSideChoice} /><GroundShare game={game} link={link} joinCode={snapshot.joinCode} /></> : sheet === 'forces' ? <>
+      {sides.map((side) => <section key={side} aria-label={`${side} units`}><h3>{side}</h3>{snapshot.units.filter((unit) => unit.side === side).map((unit) => <div key={unit.id} className="card-module"><strong>{unit.name}</strong><button type="button" aria-label={`Edit ${unit.name}`} onClick={() => { const weapon = unit.weapons[0]; setEditingUnitId(unit.id); setUnitForm({ name: unit.name, side: unit.side, qualityDie: unit.qualityDie, leadershipValue: unit.leadershipValue ?? 0, figures: unit.figures.length, armourDie: unit.figures[0]?.armourDie ?? 0, weaponName: weapon?.name ?? '', impactDie: weapon?.impactDie ?? 0, fatigue: unit.fatigue, level: unit.level }); }}>Edit</button><button type="button" aria-label={`Remove ${unit.name}`} onClick={() => window.confirm(`Remove ${unit.name} from the table?`) && void run(() => api.removeUnit(game, unit.id), `${unit.name} removed.`)}>Remove</button></div>)}</section>)}
+      <AddUnitPanel form={unitForm} busy={busy} profile={snapshot.profile} onChange={(patch) => setUnitForm((current) => ({ ...current, ...patch }))} editing={editingUnitId !== null} onCancelEdit={() => { setEditingUnitId(null); setUnitForm(newUnitForm); }} onAdd={() => void run(async () => { const next = await (editingUnitId ? api.replaceUnit(game, editingUnitId, { id: editingUnitId, name: unitForm.name, side: unitForm.side, level: unitForm.level, qualityDie: unitForm.qualityDie, leadershipValue: unitForm.leadershipValue, figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })), weapons: [{ name: unitForm.weaponName, impactDie: unitForm.impactDie, isSupport: false, isCloseRange: false, supportFirepowerDie: 0, neverJoinsSquadFire: false }], fatigue: unitForm.fatigue }) : api.addUnit(game, { id: newId(), name: unitForm.name, side: unitForm.side, level: unitForm.level, qualityDie: unitForm.qualityDie, leadershipValue: unitForm.leadershipValue, figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })), weapons: [{ name: unitForm.weaponName, impactDie: unitForm.impactDie, isSupport: false, isCloseRange: false, supportFirepowerDie: 0, neverJoinsSquadFire: false }], fatigue: unitForm.fatigue })); setEditingUnitId(null); setUnitForm(newUnitForm); return next; }, editingUnitId ? `${unitForm.name} updated.` : `${unitForm.name} joined ${unitForm.side}.`)} />
+      <div className="card-module" aria-label="Force transfer"><span className="label module-title">Force transfer</span>{snapshot.sides.map((side) => <button key={side} type="button" className="ghost" onClick={() => { try { downloadText(`${side}-force.json`, 'application/json', JSON.stringify(toForceFile(side, snapshot.units), null, 2)); say(`Exported ${side}.`); } catch (error) { setMessage(error instanceof Error ? error.message : 'That force could not be written to a file.'); setMessageIsError(true); } }}>Export {side}</button>)}<label>Side<input value={importSide} onChange={(event) => setImportSide(event.target.value)} /></label><button className="ghost" type="button" onClick={() => fileInput.current?.click()}>Import Force</button><input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={async (event) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const force = fromForceFile(JSON.parse(await file.text())); const side = importSide.trim() || force.side; for (const imported of force.units) await api.addUnit(game, { ...imported, id: newId(), side }); setSnapshot(await api.readGame(game)); say(`Imported ${force.units.length} ${force.units.length === 1 ? 'unit' : 'units'} into ${side}.`); } catch (error) { setMessage(error instanceof Error ? error.message : 'That file could not be read.'); setMessageIsError(true); } }} /></div>
+    </> : null;
+    return <section className="stargrunt" aria-label="StarGrunt game"><GroundNextStep step={step} notice={{ text: message, isError: messageIsError }} action={step.primary === 'begin-turn' && canPlay ? { label: 'Begin Turn', disabled: busy, onClick: () => void run(() => api.beginTurn(game), 'Turn opened.') } : null} /><GroundSetupBoard title={snapshot.name} lead="Set the game up, then Begin Turn. Begin Turn locks the roster and the numbers for the whole game." cards={[{ id: 'numbers', title: 'Numbers', state: profileEmpty ? 'Range table not entered' : starGruntProfileSummary(snapshot.profile), tone: profileEmpty ? 'attention' : 'ready', onOpen: () => { setProfile(starGruntDraftFromProfile(snapshot.profile)); setSheet('numbers'); } }, { id: 'forces', title: 'Forces', state: counts || 'No sides', tone: forceReady ? 'ready' : 'attention', onOpen: () => setSheet('forces') }, { id: 'device', title: 'This device', state: `This phone plays ${deviceSide}`, tone: 'idle', onOpen: () => setSheet('device') }]} sheet={sheet ? { title: sheet === 'numbers' ? 'Numbers' : sheet === 'forces' ? 'Forces' : 'This device', onClose: closeSheet, children: sheetContent } : null} /><div className="quick-actions"><button type="button" disabled={busy || !canPlay} onClick={() => void run(() => api.beginTurn(game), 'Turn opened.')}>Begin Turn</button></div>{menu}</section>;
   }
 
-  const game = handle;
-  const activating = snapshot.units.find((unit) => unit.id === snapshot.activatingUnitId);
-  const step = groundNextStep({
-    concluded: snapshot.concluded,
-    turnNumber: snapshot.turnNumber,
-    phase: snapshot.phase,
-    sides: snapshot.sides,
-    activeSide: snapshot.activeSide,
-    activatingName: activating?.name ?? null,
-    firstActivationChooser: snapshot.firstActivationChooser,
-    unitCount: snapshot.units.length,
-    units: snapshot.units.map((unit) => ({
-      side: unit.side,
-      canActivate: unit.canActivate,
-      hasActivated: unit.hasActivated,
-      isOut: unit.figuresAlive <= 0,
-    })),
-  }, 'unit');
-  const canPlay = snapshot.units.length >= 2 && snapshot.sides.length === 2 && !snapshot.concluded;
-  // The server refuses new units once the first turn has begun (`StarGruntGame.WithUnit`).
-  const rosterOpen = snapshot.turnNumber === 0 && !snapshot.concluded;
-  // Enemies first, so the default is one (playtest M2: both red squads shot their own side's unit
-  // because it came first in the roster). Own-side units stay in the list - whether a table allows
-  // fire on them is its rulebook's call - but each option says whose it is, and firing on one asks.
-  const targets = snapshot.units
-    .filter((unit) => unit.id !== activating?.id && unit.figuresAlive > 0)
-    .sort((a, b) => Number(a.side === activating?.side) - Number(b.side === activating?.side));
-  // A target chosen in an earlier activation may be this unit, or gone: fall back to the first.
-  const targetFor = (id: string) => targets.find((unit) => unit.id === id) ?? targets[0];
-  const shotTarget = targetFor(shot.targetId);
-  const assaultTarget = targetFor(assault.defenderId);
-  const withinReachOrConfirmed = () => {
-    const weapon = activating?.weapons.find((candidate) => candidate.name === (shot.weaponName || activating.weapons[0]?.name));
-    const why = activating ? pastEffectiveRange(snapshot.profile, activating.qualityDie, shot.distanceInches, weapon?.isCloseRange ?? false) : null;
-    return !why || window.confirm(`${why} The shot can score nothing. Fire anyway?`);
-  };
-  const againstOwnSide = (target: StarGruntUnit | undefined, doing: string) =>
-    !target || !activating || target.side !== activating.side
-    || window.confirm(`${target.name} is on ${target.side}, ${possessive(activating.name)} own side. ${doing} anyway?`);
+  const rosterPanel = <>
+      {[...new Set([...snapshot.sides, ...snapshot.units.map((unit) => unit.side)])].map((side, sideIndex) => (
+      <section key={side} className={`stargrunt-roster-side side-${sideIndex % 2 === 0 ? 'a' : 'b'}`} aria-label={`${side} units`}>
+      <span className="label">{side}</span>
+      <div className="stargrunt-roster">
+        {snapshot.units.filter((unit) => unit.side === side).map((unit) => (
+          <UnitCard
+            key={unit.id}
+            unit={unit}
+            isActivating={unit.id === snapshot.activatingUnitId}
+            waitingOnAnother={Boolean(snapshot.activatingUnitId) && unit.id !== snapshot.activatingUnitId}
+            busy={busy || Boolean(snapshot.concluded)}
+            rosterOpen={rosterOpen}
+            onEdit={() => {
+              const weapon = unit.weapons[0];
+              setEditingUnitId(unit.id);
+              setUnitForm({ name: unit.name, side: unit.side, qualityDie: unit.qualityDie, leadershipValue: unit.leadershipValue ?? 0, figures: unit.figures.length, armourDie: unit.figures[0]?.armourDie ?? 0, weaponName: weapon?.name ?? '', impactDie: weapon?.impactDie ?? 0, fatigue: unit.fatigue, level: unit.level });
+            }}
+            onRemove={() => window.confirm(`Remove ${unit.name} from the table?`) && run(() => api.removeUnit(game, unit.id), `${unit.name} removed.`)}
+            onActivate={() => run(
+              () => api.beginActivation(game, unit.side, unit.id),
+              `${unit.name} activated.`,
+            )}
+            onTest={() => threatEntered() && run(
+              () => api.confidenceTest(game, unit.id, threatLevel),
+              `${unit.name} tested its nerve.`,
+            )}
+            onToggleDisorganised={() => run(
+              () => api.setDisorganised(game, unit.id, !unit.isDisorganised),
+              `${unit.name} is ${unit.isDisorganised ? 'back in order' : 'disorganised'}.`,
+            )}
+          />
+        ))}
+      </div>
+      </section>
+      ))}
+
+      {/* The roster closes at the first turn: the server rebuilds the session from it, so a unit
+          added later would restart the game from nothing, and it refuses. */}
+      {rosterOpen ? (
+        <AddUnitPanel
+          form={unitForm}
+          busy={busy}
+          profile={snapshot.profile}
+          onChange={(patch) => setUnitForm((current) => ({ ...current, ...patch }))}
+          editing={editingUnitId !== null}
+          onCancelEdit={() => { setEditingUnitId(null); setUnitForm(newUnitForm); }}
+          onAdd={() => run(
+            async () => {
+              const next = await (editingUnitId ? api.replaceUnit(game, editingUnitId, {
+              id: editingUnitId,
+              name: unitForm.name,
+              side: unitForm.side,
+              level: unitForm.level,
+              qualityDie: unitForm.qualityDie,
+              leadershipValue: unitForm.leadershipValue,
+              figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })),
+              weapons: [{ name: unitForm.weaponName, impactDie: unitForm.impactDie, isSupport: false, isCloseRange: false, supportFirepowerDie: 0, neverJoinsSquadFire: false }],
+              fatigue: unitForm.fatigue,
+            }) : api.addUnit(game, {
+              id: newId(),
+              name: unitForm.name,
+              side: unitForm.side,
+              level: unitForm.level,
+              qualityDie: unitForm.qualityDie,
+              leadershipValue: unitForm.leadershipValue,
+              // Exactly as many as were entered. `Math.max(1, ...)` put a figure in a squad nobody had
+              // counted, and through the armour select that figure came with a die as well.
+              figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })),
+              weapons: [{
+                name: unitForm.weaponName,
+                impactDie: unitForm.impactDie,
+                isSupport: false,
+                isCloseRange: false,
+                // The panel above builds a weapon that is not a support weapon, so no die is added to
+                // anybody's volley. It carried a 6 regardless - a die rating off a record card
+                // nobody had opened.
+                supportFirepowerDie: 0,
+                neverJoinsSquadFire: false,
+              }],
+              fatigue: unitForm.fatigue,
+            }));
+              setEditingUnitId(null);
+              setUnitForm(newUnitForm);
+              return next;
+            },
+            editingUnitId ? `${unitForm.name} updated.` : `${unitForm.name} joined ${unitForm.side}.`,
+          )}
+        />
+      ) : null}
+      </>;
+  const forceTransferPanel = (<div className="card-module" aria-label="Force transfer">
+        <span className="label module-title">Force transfer</span>
+        <Explain topic="a force file">
+          A force is a lot of dice to type. Export writes the roster at full strength with a format
+          version, so the file still opens later.
+        </Explain>
+        {rosterOpen ? (
+          <label>
+            Side
+            <input value={importSide} onChange={(event) => setImportSide(event.target.value)} />
+          </label>
+        ) : null}
+        <div className="quick-actions">
+          {snapshot.sides.map((side) => (
+            <button
+              key={`export-${side}`}
+              className="ghost"
+              type="button"
+              // Export is the one control here that does not go through `run()`, because it writes
+              // a file rather than asking the server anything - and it was the one control with no
+              // error handling at all. A snapshot whose units carry no figure roster made
+              // `toForceFile` throw out of a bare event handler: nothing downloaded, `say` never
+              // ran, no message appeared, and the button looked like it had worked. Import, three
+              // elements below, has caught its own failures since it was written.
+              onClick={() => {
+                try {
+                  downloadText(
+                    `${side}-force.json`,
+                    'application/json',
+                    JSON.stringify(toForceFile(side, snapshot.units), null, 2),
+                  );
+                } catch (error) {
+                  setMessage(error instanceof Error ? error.message : 'That force could not be written to a file.');
+                  setMessageIsError(true);
+                  return;
+                }
+
+                say(`Exported ${side}.`);
+              }}
+            >
+              Export {side}
+            </button>
+          ))}
+          {/* Importing adds units, so it closes with the roster. Export stays open all game. */}
+          {rosterOpen ? (
+            <button className="ghost" type="button" onClick={() => fileInput.current?.click()}>Import Force</button>
+          ) : null}
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) {
+              return;
+            }
+
+            try {
+              const force = fromForceFile(JSON.parse(await file.text()));
+              const side = importSide.trim() || force.side;
+              for (const imported of force.units) {
+                // Fresh ids: the same file may be imported for both sides, and a game cannot hold
+                // two units under one name.
+                await api.addUnit(game, { ...imported, id: newId(), side });
+              }
+
+              setSnapshot(await api.readGame(game));
+              say(`Imported ${force.units.length} ${force.units.length === 1 ? 'unit' : 'units'} into ${side}.`);
+            } catch (error) {
+              setMessage(error instanceof Error ? error.message : 'That file could not be read.');
+              setMessageIsError(true);
+            }
+          }}
+        />
+      </div>);
 
   return (
     <section className="stargrunt" aria-label="StarGrunt game">
       <div className="card-module">
         <span className="label module-title">{snapshot.name}</span>
-        {snapshot.concluded ? <p>This game was ended by {snapshot.concluded.concludedBy}.</p> : null}
         <GroundNextStep
-          step={step}
+          step={displayStep}
           notice={{ text: message, isError: messageIsError }}
           action={
             step.primary === 'begin-turn' && canPlay ? { label: 'Begin Turn', disabled: busy, onClick: () => run(() => api.beginTurn(game), 'Turn opened.') }
@@ -591,21 +845,16 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
                       : null
           }
         />
-        {/*
-          On every screen rather than only at setup, so a table arguing about a shot can read which
-          numbers the game is settling it with. Warning-styled when there is nothing to settle one
-          with, so the news arrives before a model is in somebody's hand.
-        */}
-        {/* Open before the first turn, folded after (second playtest pass), as Dirtside's are. */}
-        <details className="game-numbers" key={snapshot.turnNumber === 0 ? 'setup' : 'play'} open={snapshot.turnNumber === 0}>
+        {snapshot.turnNumber === 0 ? <details className="game-numbers" open>
           <summary>
             This game's numbers{starGruntProfileIsEmpty(snapshot.profile) ? ' · range table not entered' : ''}
           </summary>
           <p className={starGruntProfileIsEmpty(snapshot.profile) ? 'constraint-line warning' : 'constraint-line'}>
             Range table: {starGruntProfileSummary(snapshot.profile)}
           </p>
-        </details>
+        </details> : null}
         <GroundShare game={game} link={link} joinCode={snapshot.joinCode} />
+        {menu}
         <div className="quick-actions">
           <button
             className={primaryWhen(step.primary === 'begin-turn')}
@@ -645,12 +894,6 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
           >
             End Turn
           </button>
-          {!snapshot.concluded ? <button className="ghost" type="button" disabled={busy} onClick={() => {
-            if (window.confirm('End this game for everyone? Nothing more can be played in it.')) {
-              void run(() => api.endGame(game, 'a device'), 'Game ended.');
-            }
-          }}>Finish Game</button> : null}
-          <button className="ghost" type="button" disabled={busy} onClick={leave}>Leave Game</button>
         </div>
       </div>
 
@@ -672,9 +915,15 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
 
       {/* The activated unit first, straight under the status: on a phone its Fire button used to sit
           below the whole roster and both assault forms (playtest M10). */}
-      {activating && !snapshot.concluded ? (
-        <div className="card-module" aria-label={`${activating.name} activation`}>
-          <span className="label module-title">{activating.name} is activated</span>
+      {snapshot.turnNumber >= 1 && activating && !snapshot.concluded ? (
+        <ActivationScreen
+          name={activating.name}
+          summary={<p>{activating.side} · {activating.level} · {activating.figuresAlive} of {activating.fullStrength} figures · {activating.suppressionMarkers} suppression markers · {activating.confidence}{activating.isDisorganised ? ' · disorganised' : ''}{activating.isInCover ? ' · in cover' : ''}{activating.nextMoveLeavesCover ? ' · leaves cover' : ''}</p>}
+          choices={[{ id: 'actions', label: 'Actions' }, { id: 'fire', label: 'Fire' }, { id: 'assault', label: 'Close assault' }]}
+          chosen={activationForm}
+          onChoose={(id) => { setActivationForm(id); setRefusal(null); }}
+        >
+        {activationForm === 'actions' ? <ActionForm submitLabel="End Activation" disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.endActivation(game), `${activating.name} is done.`)}><div className="card-module" aria-label="Actions">
           <div className="quick-actions">
             {unarmedActions.map((action) => (
               <button
@@ -747,16 +996,9 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
                 Get Heads Up ({activating.suppressionMarkers} pinned)
               </button>
             ) : null}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(() => api.endActivation(game), `${activating.name} is done.`)}
-            >
-              End Activation
-            </button>
           </div>
 
-          <div className="card-module" aria-label="Close assault">
+        </div></ActionForm> : activationForm === 'assault' ? <ActionForm submitLabel="Charge" disabled={busy || targets.length === 0} refusal={refusal} onSubmit={() => againstOwnSide(assaultTarget, 'Charge it') && run(() => api.declareCharge(game, activating.id, assaultTarget?.id ?? '', assault.threatLevel), `${activating.name} was ordered in.`)} extra={<button className="ghost" type="button" disabled={busy || targets.length === 0} onClick={() => run(() => api.defenderStands(game, activating.id, assaultTarget?.id ?? '', assault.terror), 'The defenders were tested.')}>Defender Stands?</button>}><div className="card-module" aria-label="Close assault">
             <span className="label module-title">Close assault</span>
             <Explain topic="a charge">
               A charge spends the whole activation. Threat levels, weapon shifts and the bands that
@@ -849,16 +1091,6 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
               />
             </label>
             <div className="quick-actions">
-              <button
-                type="button"
-                disabled={busy || targets.length === 0}
-                onClick={() => againstOwnSide(assaultTarget, 'Charge it') && run(
-                  () => api.declareCharge(game, activating.id, assaultTarget?.id ?? '', assault.threatLevel),
-                  `${activating.name} was ordered in.`,
-                )}
-              >
-                Charge
-              </button>
               <button
                 className="ghost"
                 type="button"
@@ -966,203 +1198,44 @@ export function StarGruntView({ onStatus }: { onStatus?: (status: GroundStatus |
                 Settle Downed
               </button>
             </div>
-          </div>
-
+          </div></ActionForm> : activationForm === 'fire' && activating ? <ActionForm submitLabel="Fire" disabled={busy || Boolean(snapshot.concluded) || !activating.weaponLegality.find((entry) => entry.name === (shot.weaponName || activating.weapons[0]?.name))?.canFire || targets.length === 0} refusal={refusal} onSubmit={() => againstOwnSide(shotTarget, 'Fire on it') && withinReachOrConfirmed() && run(() => api.fire(game, {
+            firerId: activating.id, targetId: shotTarget?.id ?? '', weaponName: shot.weaponName || activating.weapons[0]?.name || '',
+            firepowerDie: shot.firepowerDie, supportWeapons: shot.supportWeapons, distanceInches: shot.distanceInches,
+            cover: shot.cover, inPosition: shot.inPosition,
+          }))}>
           <FirePanel
             firer={activating}
             targets={targets}
             shot={shot}
-            busy={busy || Boolean(snapshot.concluded)}
             onChange={(patch) => setShot((current) => ({ ...current, ...patch }))}
-            onFire={() => againstOwnSide(shotTarget, 'Fire on it') && withinReachOrConfirmed() && run(() => api.fire(game, {
-              firerId: activating.id,
-              targetId: shotTarget?.id ?? '',
-              weaponName: shot.weaponName || activating.weapons[0]?.name || '',
-              firepowerDie: shot.firepowerDie,
-              supportWeapons: shot.supportWeapons,
-              distanceInches: shot.distanceInches,
-              cover: shot.cover,
-              inPosition: shot.inPosition,
-            }))}
           />
-        </div>
+          </ActionForm> : null}
+        </ActivationScreen>
       ) : null}
+
+      {snapshot.turnNumber >= 1 && !snapshot.concluded ? <GroundTabs
+        label="Game"
+        active={gameTab}
+        onChange={setGameTab}
+        tabs={[
+          { id: 'roster', label: 'Roster', panel: rosterPanel },
+          { id: 'numbers', label: 'Numbers', panel: <><details className="game-numbers" open><summary>This game's numbers{starGruntProfileIsEmpty(snapshot.profile) ? ' · range table not entered' : ''}</summary><p className={starGruntProfileIsEmpty(snapshot.profile) ? 'constraint-line warning' : 'constraint-line'}>Range table: {starGruntProfileSummary(snapshot.profile)}</p></details>{forceTransferPanel}</> },
+          { id: 'log', label: 'Log', panel: <section className="card-module" aria-label="StarGrunt log"><span className="label module-title">Log</span><GroundLog log={snapshot.log} logStart={snapshot.logStart} listClassName="stargrunt-log" /></section> },
+        ]}
+      /> : null}
 
       {/* Grouped by side, in the order the sides were named, so a table can find its own units; the
           roster was one undifferentiated list (playtest m20). */}
-      {[...new Set([...snapshot.sides, ...snapshot.units.map((unit) => unit.side)])].map((side, sideIndex) => (
-      <section key={side} className={`stargrunt-roster-side side-${sideIndex % 2 === 0 ? 'a' : 'b'}`} aria-label={`${side} units`}>
-      <span className="label">{side}</span>
-      <div className="stargrunt-roster">
-        {snapshot.units.filter((unit) => unit.side === side).map((unit) => (
-          <UnitCard
-            key={unit.id}
-            unit={unit}
-            isActivating={unit.id === snapshot.activatingUnitId}
-            waitingOnAnother={Boolean(snapshot.activatingUnitId) && unit.id !== snapshot.activatingUnitId}
-            busy={busy || Boolean(snapshot.concluded)}
-            rosterOpen={rosterOpen}
-            onEdit={() => {
-              const weapon = unit.weapons[0];
-              setEditingUnitId(unit.id);
-              setUnitForm({ name: unit.name, side: unit.side, qualityDie: unit.qualityDie, leadershipValue: unit.leadershipValue ?? 0, figures: unit.figures.length, armourDie: unit.figures[0]?.armourDie ?? 0, weaponName: weapon?.name ?? '', impactDie: weapon?.impactDie ?? 0, fatigue: unit.fatigue, level: unit.level });
-            }}
-            onRemove={() => window.confirm(`Remove ${unit.name} from the table?`) && run(() => api.removeUnit(game, unit.id), `${unit.name} removed.`)}
-            onActivate={() => run(
-              () => api.beginActivation(game, unit.side, unit.id),
-              `${unit.name} activated.`,
-            )}
-            onTest={() => threatEntered() && run(
-              () => api.confidenceTest(game, unit.id, threatLevel),
-              `${unit.name} tested its nerve.`,
-            )}
-            onToggleDisorganised={() => run(
-              () => api.setDisorganised(game, unit.id, !unit.isDisorganised),
-              `${unit.name} is ${unit.isDisorganised ? 'back in order' : 'disorganised'}.`,
-            )}
-          />
-        ))}
-      </div>
-      </section>
-      ))}
 
-      {/* The roster closes at the first turn: the server rebuilds the session from it, so a unit
-          added later would restart the game from nothing, and it refuses. */}
-      {rosterOpen ? (
-        <AddUnitPanel
-          form={unitForm}
-          busy={busy}
-          profile={snapshot.profile}
-          onChange={(patch) => setUnitForm((current) => ({ ...current, ...patch }))}
-          editing={editingUnitId !== null}
-          onCancelEdit={() => { setEditingUnitId(null); setUnitForm(newUnitForm); }}
-          onAdd={() => run(
-            async () => {
-              const next = await (editingUnitId ? api.replaceUnit(game, editingUnitId, {
-              id: editingUnitId,
-              name: unitForm.name,
-              side: unitForm.side,
-              level: unitForm.level,
-              qualityDie: unitForm.qualityDie,
-              leadershipValue: unitForm.leadershipValue,
-              figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })),
-              weapons: [{ name: unitForm.weaponName, impactDie: unitForm.impactDie, isSupport: false, isCloseRange: false, supportFirepowerDie: 0, neverJoinsSquadFire: false }],
-              fatigue: unitForm.fatigue,
-            }) : api.addUnit(game, {
-              id: newId(),
-              name: unitForm.name,
-              side: unitForm.side,
-              level: unitForm.level,
-              qualityDie: unitForm.qualityDie,
-              leadershipValue: unitForm.leadershipValue,
-              // Exactly as many as were entered. `Math.max(1, ...)` put a figure in a squad nobody had
-              // counted, and through the armour select that figure came with a die as well.
-              figures: Array.from({ length: unitForm.figures }, () => ({ armourDie: unitForm.armourDie })),
-              weapons: [{
-                name: unitForm.weaponName,
-                impactDie: unitForm.impactDie,
-                isSupport: false,
-                isCloseRange: false,
-                // The panel above builds a weapon that is not a support weapon, so no die is added to
-                // anybody's volley. It carried a 6 regardless - a die rating off a record card
-                // nobody had opened.
-                supportFirepowerDie: 0,
-                neverJoinsSquadFire: false,
-              }],
-              fatigue: unitForm.fatigue,
-            }));
-              setEditingUnitId(null);
-              setUnitForm(newUnitForm);
-              return next;
-            },
-            editingUnitId ? `${unitForm.name} updated.` : `${unitForm.name} joined ${unitForm.side}.`,
-          )}
-        />
-      ) : null}
 
-      <div className="card-module" aria-label="Force transfer">
-        <span className="label module-title">Force transfer</span>
-        <Explain topic="a force file">
-          A force is a lot of dice to type. Export writes the roster at full strength with a format
-          version, so the file still opens later.
-        </Explain>
-        {rosterOpen ? (
-          <label>
-            Side
-            <input value={importSide} onChange={(event) => setImportSide(event.target.value)} />
-          </label>
-        ) : null}
-        <div className="quick-actions">
-          {snapshot.sides.map((side) => (
-            <button
-              key={`export-${side}`}
-              className="ghost"
-              type="button"
-              // Export is the one control here that does not go through `run()`, because it writes
-              // a file rather than asking the server anything - and it was the one control with no
-              // error handling at all. A snapshot whose units carry no figure roster made
-              // `toForceFile` throw out of a bare event handler: nothing downloaded, `say` never
-              // ran, no message appeared, and the button looked like it had worked. Import, three
-              // elements below, has caught its own failures since it was written.
-              onClick={() => {
-                try {
-                  downloadText(
-                    `${side}-force.json`,
-                    'application/json',
-                    JSON.stringify(toForceFile(side, snapshot.units), null, 2),
-                  );
-                } catch (error) {
-                  setMessage(error instanceof Error ? error.message : 'That force could not be written to a file.');
-                  setMessageIsError(true);
-                  return;
-                }
 
-                say(`Exported ${side}.`);
-              }}
-            >
-              Export {side}
-            </button>
-          ))}
-          {/* Importing adds units, so it closes with the roster. Export stays open all game. */}
-          {rosterOpen ? (
-            <button className="ghost" type="button" onClick={() => fileInput.current?.click()}>Import Force</button>
-          ) : null}
-        </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={async (event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (!file) {
-              return;
-            }
 
-            try {
-              const force = fromForceFile(JSON.parse(await file.text()));
-              const side = importSide.trim() || force.side;
-              for (const imported of force.units) {
-                // Fresh ids: the same file may be imported for both sides, and a game cannot hold
-                // two units under one name.
-                await api.addUnit(game, { ...imported, id: newId(), side });
-              }
+      {snapshot.turnNumber < 1 || snapshot.concluded ? <>{rosterPanel}{forceTransferPanel}</> : null}
 
-              setSnapshot(await api.readGame(game));
-              say(`Imported ${force.units.length} ${force.units.length === 1 ? 'unit' : 'units'} into ${side}.`);
-            } catch (error) {
-              setMessage(error instanceof Error ? error.message : 'That file could not be read.');
-              setMessageIsError(true);
-            }
-          }}
-        />
-      </div>
-
-      <div className="card-module" aria-label="StarGrunt log">
+      {snapshot.turnNumber < 1 || snapshot.concluded ? <div className="card-module" aria-label="StarGrunt log">
         <span className="label module-title">Log</span>
         <GroundLog log={snapshot.log} logStart={snapshot.logStart} listClassName="stargrunt-log" />
-      </div>
+      </div> : null}
     </section>
   );
 }
@@ -1246,21 +1319,16 @@ function FirePanel({
   firer,
   targets,
   shot,
-  busy,
   onChange,
-  onFire,
 }: {
   firer: StarGruntUnit;
   targets: StarGruntUnit[];
   shot: ShotForm;
-  busy: boolean;
   onChange: (patch: Partial<ShotForm>) => void;
-  onFire: () => void;
 }) {
   const weaponName = shot.weaponName || firer.weapons[0]?.name || '';
   const legality = firer.weaponLegality.find((weapon) => weapon.name === weaponName);
   const hasTarget = targets.length > 0;
-  const canFire = Boolean(legality?.canFire) && hasTarget && !busy;
 
   return (
     <div className="firing-console card-module" aria-label={`${firer.name} fire`}>
@@ -1329,7 +1397,6 @@ function FirePanel({
         In position
         <input type="checkbox" checked={shot.inPosition} onChange={(event) => onChange({ inPosition: event.target.checked })} />
       </label>
-      <button type="button" disabled={!canFire} onClick={onFire}>Fire</button>
     </div>
   );
 }

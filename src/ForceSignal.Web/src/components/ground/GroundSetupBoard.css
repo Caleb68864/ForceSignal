@@ -1,0 +1,22 @@
+.ground-board { display: grid; gap: .75rem; }
+.ground-board > h2 { margin: 0; }
+.ground-board .constraint-line { margin: 0; color: var(--muted); }
+.ground-card { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.ground-card.tone-ready { border-color: var(--green); }
+.ground-card.tone-attention { border-color: var(--amber); }
+.ground-card-copy { min-width: 0; }
+.ground-card h3, .ground-card-state { margin: 0; }
+.ground-card-state, .ground-card-detail { color: var(--muted); }
+.ground-card-open, .ground-sheet-head button { min-height: 44px; }
+.ground-sheet { width: 100%; }
+.ground-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .75rem; padding-block: .5rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.ground-sheet-head h2 { margin: 0; }
+
+/*
+ * `.panel` clips whatever it holds to its own box (clip-path), and clipping reaches a fixed child: the action
+ * bar inside Dirtside's panel was cut off, and could not be pressed, whenever the page was shorter than the
+ * window (seen at 1280x720). A panel that holds the bar must not clip.
+ */
+.panel:has(> .action-bar) {
+  clip-path: none;
+}

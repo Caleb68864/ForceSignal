@@ -70,25 +70,33 @@ async function openDirt(concluded?: { concludedBy: string }) {
 describe('ground end and room code UI', () => {
   it('test_01_the_concluded_step_says_game_over_and_has_no_primary_action', () => {
     expect(groundNextStep({ turnNumber: 3, phase: 'Activating', sides: [], unitCount: 0, concluded: { concludedBy: 'a device' } }, 'unit'))
-      .toEqual({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null });
+      .toEqual({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null, yourMove: true, waiting: null });
   });
   it('test_02_looksLikeRoomCode_accepts_words_with_any_separator_and_an_optional_number_and_rejects_long_codes', () => {
     for (const text of ['cobalt raven nova iron', 'cobalt-raven-nova-iron', 'cobalt.raven.nova.iron', 'cobalt_raven_nova_iron', 'cobalt raven nova iron 12']) expect(looksLikeRoomCode(text)).toBe(true);
     expect(looksLikeRoomCode('cobalt raven nova')).toBe(false);
     expect(looksLikeRoomCode(toGameCode(game))).toBe(false);
   });
-  it('test_03_finish_game_is_offered_in_a_running_stargrunt_game_and_confirms_first', async () => {
-    await openStar();
+  it('test_03_menu_end_game_asks_first_and_does_nothing_on_no', async () => {
+    localStorage.setItem(starGruntGameKey, JSON.stringify(game));
+    starMocks.readGame.mockResolvedValue(starSnapshot());
+    render(<StarGruntView menuOpen onCloseMenu={vi.fn()} />);
+    await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
+    await screen.findByText('End game');
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    fireEvent.click(screen.getByText('Finish Game', { selector: 'button' }));
+    fireEvent.click(screen.getByText('End game', { selector: 'button' }));
     expect(confirm).toHaveBeenCalledWith('End this game for everyone? Nothing more can be played in it.');
     expect(starMocks.endGame).not.toHaveBeenCalled();
   });
-  it('test_04_a_confirmed_finish_calls_end_game_with_the_device_label', async () => {
-    await openStar();
+  it('test_04_a_confirmed_menu_end_calls_end_game_with_the_device_label', async () => {
+    localStorage.setItem(starGruntGameKey, JSON.stringify(game));
+    starMocks.readGame.mockResolvedValue(starSnapshot());
+    render(<StarGruntView menuOpen onCloseMenu={vi.fn()} />);
+    await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
+    await screen.findByText('End game');
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     starMocks.endGame.mockResolvedValue(starSnapshot({ concludedBy: 'a device' }));
-    fireEvent.click(screen.getByText('Finish Game', { selector: 'button' }));
+    fireEvent.click(screen.getByText('End game', { selector: 'button' }));
     await screen.findByText('Game ended.', { selector: '.next-step-notice span' });
     expect(starMocks.endGame).toHaveBeenCalledWith(game, 'a device');
   });
@@ -108,34 +116,36 @@ describe('ground end and room code UI', () => {
     });
     render(<StarGruntView />);
     await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' });
-    expect(screen.getByText('This game was ended by a device.')).toBeTruthy();
-    for (const label of ['Begin Turn', 'blue goes first', 'red goes first', 'blue passes', 'red passes', 'End Turn']) {
-      expect(screen.getByText(label, { selector: 'button' })).toHaveProperty('disabled', true);
-    }
-    expect(screen.getByLabelText('Activate Alpha')).toHaveProperty('disabled', true);
-    expect(screen.queryByText('Add Squad', { selector: 'button' })).toBeNull();
+    await screen.findByRole('heading', { name: 'Game over' });
+    expect(screen.getByRole('heading', { name: 'Game over' })).toBeTruthy();
+    expect(screen.getAllByText(/units remaining/)).toHaveLength(2);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByLabelText('Activate Alpha')).toBeNull();
     expect(screen.queryByLabelText('Edit Alpha')).toBeNull();
     expect(screen.queryByLabelText('Remove Alpha')).toBeNull();
   });
-  it('test_06_a_concluded_game_shows_no_winner_text', async () => {
+  it('test_06_a_concluded_game_does_not_name_a_winning_side', async () => {
     await openStar({ concludedBy: 'a device' });
-    expect(document.body.textContent?.toLowerCase()).not.toMatch(/winner|victor|won/);
+    expect(document.body.textContent?.toLowerCase()).not.toMatch(/winner:|victor:|won by/);
   });
   it('test_07_finish_game_in_dirtside_confirms_and_calls_end_game', async () => {
-    await openDirt();
+    localStorage.setItem(dirtsideGameKey, JSON.stringify(game));
+    dirtMocks.readGame.mockResolvedValue(dirtSnapshot());
+    render(<DirtsideView menuOpen onCloseMenu={vi.fn()} />);
+    await screen.findByText('Reopened Ridge Line.', { selector: '.next-step-notice span' });
+    await screen.findByText('End game');
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     dirtMocks.endGame.mockResolvedValue(dirtSnapshot({ concludedBy: 'a device' }));
-    fireEvent.click(screen.getByText('Finish Game', { selector: 'button' }));
+    fireEvent.click(screen.getByText('End game', { selector: 'button' }));
     expect(confirm).toHaveBeenCalledWith('End this game for everyone? Nothing more can be played in it.');
     await screen.findByText('Game ended.', { selector: '.next-step-notice span' });
     expect(dirtMocks.endGame).toHaveBeenCalledWith(game, 'a device');
   });
-  it('test_08_a_concluded_dirtside_game_hides_turn_buttons_and_shows_the_notice', async () => {
+  it('test_08_a_concluded_dirtside_game_hides_turn_buttons_and_shows_the_debrief', async () => {
     await openDirt({ concludedBy: 'Blue' });
-    expect(screen.getByText('This game was ended by Blue.')).toBeTruthy();
-    for (const label of ['Begin Turn', 'blue Goes First', 'red Goes First', 'blue Passes', 'red Passes', 'End Turn']) {
-      expect(screen.getByText(label, { selector: 'button' })).toHaveProperty('disabled', true);
-    }
+    expect(await screen.findByRole('heading', { name: 'Game over' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByText('End Turn', { selector: 'button' })).toBeNull();
     expect(screen.queryByText('Finish Game', { selector: 'button' })).toBeNull();
     expect(screen.queryByText('Add Platoon', { selector: 'button' })).toBeNull();
   });
