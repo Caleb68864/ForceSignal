@@ -18,7 +18,11 @@ vi.mock('../../lib/starGruntApi.ts', () => starMocks);
 vi.mock('../../lib/dirtsideApi.ts', () => dirtMocks);
 
 const game: GameHandle = { gameId: '0f8fad5b-d9cb-469f-a165-70867728950e', token: 'a'.repeat(64) };
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 function dirtSnapshot(concluded?: { concludedBy: string }) {
   return {
@@ -69,11 +73,28 @@ async function openDirt(concluded?: { concludedBy: string }) {
 
 describe('ground end and room code UI', () => {
   it('test_01_the_concluded_step_says_game_over_and_has_no_primary_action', () => {
-    expect(groundNextStep({ turnNumber: 3, phase: 'Activating', sides: [], unitCount: 0, concluded: { concludedBy: 'a device' } }, 'unit'))
-      .toEqual({ heading: 'Game over', you: 'Ended by a device. Nothing more can be played; the log is still here to read.', primary: null, yourMove: true, waiting: null });
+    expect(
+      groundNextStep(
+        { turnNumber: 3, phase: 'Activating', sides: [], unitCount: 0, concluded: { concludedBy: 'a device' } },
+        'unit',
+      ),
+    ).toEqual({
+      heading: 'Game over',
+      you: 'Ended by a device. Nothing more can be played; the log is still here to read.',
+      primary: null,
+      yourMove: true,
+      waiting: null,
+    });
   });
   it('test_02_looksLikeRoomCode_accepts_words_with_any_separator_and_an_optional_number_and_rejects_long_codes', () => {
-    for (const text of ['cobalt raven nova iron', 'cobalt-raven-nova-iron', 'cobalt.raven.nova.iron', 'cobalt_raven_nova_iron', 'cobalt raven nova iron 12']) expect(looksLikeRoomCode(text)).toBe(true);
+    for (const text of [
+      'cobalt raven nova iron',
+      'cobalt-raven-nova-iron',
+      'cobalt.raven.nova.iron',
+      'cobalt_raven_nova_iron',
+      'cobalt raven nova iron 12',
+    ])
+      expect(looksLikeRoomCode(text)).toBe(true);
     expect(looksLikeRoomCode('cobalt raven nova')).toBe(false);
     expect(looksLikeRoomCode(toGameCode(game))).toBe(false);
   });
@@ -104,11 +125,29 @@ describe('ground end and room code UI', () => {
     localStorage.setItem(starGruntGameKey, JSON.stringify(game));
     // Invented fixture values make a roster card available so Edit and Remove are meaningful checks.
     const unit = {
-      id: 'alpha', name: 'Alpha', side: 'blue', level: 'Squad', qualityDie: 8, leadershipValue: 2,
-      fatigue: 'Fresh', figures: [{ armourDie: 12 }], figuresAlive: 1, fullStrength: 1,
-      figuresWounded: 0, isLeaderDown: false, suppressionMarkers: 0, confidence: 'Confident',
-      isDisorganised: false, isInCover: false, nextMoveLeavesCover: false, reactionTestCleared: false,
-      hasActivated: false, weapons: [], canActivate: true, activationBlocker: null, weaponLegality: [],
+      id: 'alpha',
+      name: 'Alpha',
+      side: 'blue',
+      level: 'Squad',
+      qualityDie: 8,
+      leadershipValue: 2,
+      fatigue: 'Fresh',
+      figures: [{ armourDie: 12 }],
+      figuresAlive: 1,
+      fullStrength: 1,
+      figuresWounded: 0,
+      isLeaderDown: false,
+      suppressionMarkers: 0,
+      confidence: 'Confident',
+      isDisorganised: false,
+      isInCover: false,
+      nextMoveLeavesCover: false,
+      reactionTestCleared: false,
+      hasActivated: false,
+      weapons: [],
+      canActivate: true,
+      activationBlocker: null,
+      weaponLegality: [],
     };
     starMocks.readGame.mockResolvedValue({
       ...starSnapshot({ concludedBy: 'a device' }, 0),
@@ -182,7 +221,10 @@ describe('ground end and room code UI', () => {
     render(<DirtsideView />);
     fireEvent.change(screen.getByLabelText('Game code'), { target: { value: 'cobalt raven nova iron' } });
     fireEvent.click(screen.getByText('Join Game'));
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'That room code does not open a game on this server.');
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'That room code does not open a game on this server.',
+    );
 
     cleanup();
     localStorage.clear();

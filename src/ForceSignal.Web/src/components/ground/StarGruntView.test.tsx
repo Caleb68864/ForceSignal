@@ -16,7 +16,8 @@ async function clickFireForm() {
 const readGame = vi.fn<(game: GameHandle) => Promise<StarGruntSnapshot>>();
 const addUnit = vi.fn<(game: GameHandle, unit: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
 const fightMelee = vi.fn<(game: GameHandle, request: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
-const createGame = vi.fn<(name: string, profile?: Record<string, unknown>) => Promise<GameHandle & { snapshot: StarGruntSnapshot }>>();
+const createGame =
+  vi.fn<(name: string, profile?: Record<string, unknown>) => Promise<GameHandle & { snapshot: StarGruntSnapshot }>>();
 const setProfile = vi.fn<(game: GameHandle, profile: Record<string, unknown> | null) => Promise<StarGruntSnapshot>>();
 const fire = vi.fn<(game: GameHandle, request: Record<string, unknown>) => Promise<StarGruntSnapshot>>();
 const confidenceTest = vi.fn<(game: GameHandle, unitId: string, threat: number) => Promise<StarGruntSnapshot>>();
@@ -29,7 +30,8 @@ vi.mock('../../lib/starGruntApi.ts', () => ({
   readGame: (game: GameHandle) => readGame(game),
   addUnit: (game: GameHandle, unit: Record<string, unknown>) => addUnit(game, unit),
   fightMelee: (game: GameHandle, request: Record<string, unknown>) => fightMelee(game, request),
-  createGame: (name: string, profile?: Record<string, unknown>) => profile === undefined ? createGame(name) : createGame(name, profile),
+  createGame: (name: string, profile?: Record<string, unknown>) =>
+    profile === undefined ? createGame(name) : createGame(name, profile),
   replaceUnit: vi.fn(),
   setProfile: (game: GameHandle, profile: Record<string, unknown> | null) => setProfile(game, profile),
 }));
@@ -49,7 +51,10 @@ const handle: GameHandle = { gameId: 'game-1', token: 'token-1' };
  * add-a-squad panel: it offered 1, 2 and 3. A panel that still knew those would offer a 1 this
  * table has not got and would not offer the 4 it has.
  */
-function snapshotFrom(unitJson: string, profileJson = '"profile": { "bandWidths": [], "rangeDice": [], "lowestLeadershipValue": 2, "highestLeadershipValue": 5 },'): StarGruntSnapshot {
+function snapshotFrom(
+  unitJson: string,
+  profileJson = '"profile": { "bandWidths": [], "rangeDice": [], "lowestLeadershipValue": 2, "highestLeadershipValue": 5 },',
+): StarGruntSnapshot {
   return JSON.parse(`{
     "gameId": "game-1",
     "name": "Hill 43",
@@ -100,10 +105,13 @@ describe('StarGruntView force export', () => {
     readGame.mockReset();
     // jsdom implements no object URLs. Recorded rather than performed, so the success case below
     // proves a file was actually written rather than that nothing threw.
-    vi.stubGlobal('URL', Object.assign(Object.create(URL), {
-      createObjectURL: vi.fn(() => 'blob:written'),
-      revokeObjectURL: vi.fn(),
-    }));
+    vi.stubGlobal(
+      'URL',
+      Object.assign(Object.create(URL), {
+        createObjectURL: vi.fn(() => 'blob:written'),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
   });
 
   afterEach(() => {
@@ -166,7 +174,11 @@ describe('StarGrunt add-a-squad panel', () => {
     cleanup();
 
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
-    readGame.mockResolvedValue({ ...snapshotFrom(wholeUnit), turnNumber: 1, phase: 'Activations' } as StarGruntSnapshot);
+    readGame.mockResolvedValue({
+      ...snapshotFrom(wholeUnit),
+      turnNumber: 1,
+      phase: 'Activations',
+    } as StarGruntSnapshot);
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
@@ -264,7 +276,9 @@ describe('StarGrunt close assault', () => {
 
   /** Two units with one of them activated, which is what puts the assault panel on screen. */
   function assaultSnapshot(): StarGruntSnapshot {
-    const snapshot = snapshotFrom(`${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`);
+    const snapshot = snapshotFrom(
+      `${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`,
+    );
     return { ...snapshot, turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' };
   }
 
@@ -289,8 +303,12 @@ describe('StarGrunt close assault', () => {
     fireEvent.click(screen.getByLabelText('Defenders in power armour'));
     fireEvent.click(fightRound);
 
-    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' })).toBeTruthy();
-    const sent = fightMelee.mock.calls[0][1] as { pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[] };
+    expect(
+      await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
+    const sent = fightMelee.mock.calls[0][1] as {
+      pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[];
+    };
     expect(sent.pairings[0].attackerPowerArmour).toBe(true);
     expect(sent.pairings[0].defenderPowerArmour).toBe(true);
   });
@@ -304,8 +322,12 @@ describe('StarGrunt close assault', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round' }));
 
-    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' })).toBeTruthy();
-    const sent = fightMelee.mock.calls[0][1] as { pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[] };
+    expect(
+      await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
+    const sent = fightMelee.mock.calls[0][1] as {
+      pairings: { attackerPowerArmour: boolean; defenderPowerArmour: boolean }[];
+    };
     expect(sent.pairings[0].attackerPowerArmour).toBe(false);
     expect(sent.pairings[0].defenderPowerArmour).toBe(false);
   });
@@ -317,7 +339,9 @@ describe('StarGrunt close assault', () => {
     expect((screen.getByLabelText('Defenders in cover') as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round' }));
 
-    expect(await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('A round of melee was fought.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
     expect((fightMelee.mock.calls[0][1] as { defendersInCover: boolean }).defendersInCover).toBe(false);
   });
 });
@@ -355,7 +379,14 @@ describe('StarGrunt range table', () => {
     expect(range.value).toBe('');
     expect(range.selectedOptions[0]?.textContent).toBe('Not entered');
 
-    for (const label of ['Band for D8 troops, inches', 'Bands of effective range', 'Soft cover, rungs', 'Hard cover, rungs', 'Dug in, rungs', 'Melee cover, rungs']) {
+    for (const label of [
+      'Band for D8 troops, inches',
+      'Bands of effective range',
+      'Soft cover, rungs',
+      'Hard cover, rungs',
+      'Dug in, rungs',
+      'Melee cover, rungs',
+    ]) {
       const input = screen.getByLabelText(label) as HTMLInputElement;
       expect(input.value).toBe('');
       expect(input.placeholder).toBe('Not entered');
@@ -377,7 +408,12 @@ describe('StarGrunt range table', () => {
     // The control that must be accepted: a form that could not send a table would pass both tests
     // above and leave every game refusing its first shot. Invented numbers.
     createGame.mockResolvedValue(created({ bandWidths: [], rangeDice: [] }));
-    setProfile.mockResolvedValue(snapshotFrom(wholeUnit, '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 7 }], "rangeDice": [{ "bandsOut": 1, "die": 4 }, { "bandsOut": 2, "die": 6 }], "hardCoverShift": 0 },'));
+    setProfile.mockResolvedValue(
+      snapshotFrom(
+        wholeUnit,
+        '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 7 }], "rangeDice": [{ "bandsOut": 1, "die": 4 }, { "bandsOut": 2, "die": 6 }], "hardCoverShift": 0 },',
+      ),
+    );
     render(<StarGruntView />);
     fireEvent.change(screen.getByLabelText('Game name'), { target: { value: 'Hill 43' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
@@ -394,7 +430,10 @@ describe('StarGrunt range table', () => {
     expect(createGame).toHaveBeenCalledWith('Hill 43');
     expect(setProfile.mock.calls[0][1]).toEqual({
       bandWidths: [{ qualityDie: 8, inches: 7 }],
-      rangeDice: [{ bandsOut: 1, die: 4 }, { bandsOut: 2, die: 6 }],
+      rangeDice: [
+        { bandsOut: 1, die: 4 },
+        { bandsOut: 2, die: 6 },
+      ],
       hardCoverShift: 0,
     });
     expect(screen.getByText('Numbers')).toBeTruthy();
@@ -414,8 +453,13 @@ describe('StarGrunt status line after a shot', () => {
   afterEach(cleanup);
 
   function firingSnapshot(log: string[] = []): StarGruntSnapshot {
-    const armed = wholeUnit.replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
-    const snapshot = snapshotFrom(`${armed},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`);
+    const armed = wholeUnit.replace(
+      '"weaponLegality": []',
+      '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]',
+    );
+    const snapshot = snapshotFrom(
+      `${armed},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`,
+    );
     return { ...snapshot, turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha', log };
   }
 
@@ -429,10 +473,14 @@ describe('StarGrunt status line after a shot', () => {
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
     await clickFireForm();
-    expect(await screen.findByText('No range die was entered for that band.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('No range die was entered for that band.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
 
     await clickFireForm();
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
     expect(document.querySelector('.next-step-notice')?.getAttribute('role')).toBe('status');
   });
 
@@ -448,21 +496,31 @@ describe('StarGrunt status line after a shot', () => {
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
     await clickFireForm();
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
   });
 
   it('shows the same sentence again when the shot logs it at the cap', async () => {
     // The newest line is the same before and after, so only where the log starts can tell.
-    const full = [...Array.from({ length: 4 }, (_, index) => `entry ${index}`), 'Alpha Squad fired on Bravo Squad: one down.'];
+    const full = [
+      ...Array.from({ length: 4 }, (_, index) => `entry ${index}`),
+      'Alpha Squad fired on Bravo Squad: one down.',
+    ];
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue({ ...firingSnapshot(full), logStart: 10 });
-    fire.mockResolvedValueOnce({ ...firingSnapshot([...full.slice(1), 'Alpha Squad fired on Bravo Squad: one down.']), logStart: 11 });
+    fire.mockResolvedValueOnce({
+      ...firingSnapshot([...full.slice(1), 'Alpha Squad fired on Bravo Squad: one down.']),
+      logStart: 11,
+    });
 
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
     await clickFireForm();
-    expect(await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('Alpha Squad fired on Bravo Squad: one down.', { selector: '.next-step-notice span' }),
+    ).toBeTruthy();
   });
 });
 
@@ -502,7 +560,11 @@ describe('StarGrunt unit cards are told apart', () => {
   afterEach(cleanup);
 
   it('names the unit in every button on its card', async () => {
-    await open(`${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`, undefined, 1);
+    await open(
+      `${wholeUnit},${wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"')}`,
+      undefined,
+      1,
+    );
 
     for (const name of ['Alpha Squad', 'Bravo Squad']) {
       expect(screen.getByRole('button', { name: `Activate ${name}` })).toBeTruthy();
@@ -525,11 +587,25 @@ describe('StarGrunt targets (playtest M2)', () => {
 
   function redActivating(): StarGruntSnapshot {
     const armed = wholeUnit
-      .replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "red-a", "name": "Red Alpha", "side": "red"')
+      .replace(
+        '"id": "alpha", "name": "Alpha Squad", "side": "blue"',
+        '"id": "red-a", "name": "Red Alpha", "side": "red"',
+      )
       .replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
-    const friend = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "red-b", "name": "Red Bravo", "side": "red"');
-    const enemy = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "blue-a", "name": "Blue Alpha", "side": "blue"');
-    return { ...snapshotFrom(`${armed},${friend},${enemy}`), turnNumber: 1, phase: 'Activating', activatingUnitId: 'red-a' };
+    const friend = wholeUnit.replace(
+      '"id": "alpha", "name": "Alpha Squad", "side": "blue"',
+      '"id": "red-b", "name": "Red Bravo", "side": "red"',
+    );
+    const enemy = wholeUnit.replace(
+      '"id": "alpha", "name": "Alpha Squad", "side": "blue"',
+      '"id": "blue-a", "name": "Blue Alpha", "side": "blue"',
+    );
+    return {
+      ...snapshotFrom(`${armed},${friend},${enemy}`),
+      turnNumber: 1,
+      phase: 'Activating',
+      activatingUnitId: 'red-a',
+    };
   }
 
   async function openRed() {
@@ -544,7 +620,9 @@ describe('StarGrunt targets (playtest M2)', () => {
     await openRed();
     fire.mockResolvedValue(redActivating());
 
-    const options = [...screen.getByLabelText('Red Alpha fire').querySelectorAll('select')[0].querySelectorAll('option')].map((option) => option.textContent);
+    const options = [
+      ...screen.getByLabelText('Red Alpha fire').querySelectorAll('select')[0].querySelectorAll('option'),
+    ].map((option) => option.textContent);
     expect(options[0]).toContain('Blue Alpha (blue)');
     expect(options[1]).toContain('Red Bravo (red) · own side');
 
@@ -586,7 +664,11 @@ describe('StarGrunt confidence test (playtest M8)', () => {
     confidenceTest.mockResolvedValue(snapshotFrom(wholeUnit));
 
     fireEvent.click(screen.getByRole('button', { name: 'Confidence test for Alpha Squad' }));
-    expect(await screen.findByText('Pick a threat level first: the one your own table gives the event.', { selector: '.next-step-notice span' })).toBeTruthy();
+    expect(
+      await screen.findByText('Pick a threat level first: the one your own table gives the event.', {
+        selector: '.next-step-notice span',
+      }),
+    ).toBeTruthy();
     expect(confidenceTest).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Threat level'), { target: { value: '2' } });
@@ -620,12 +702,28 @@ describe('StarGrunt roster (playtest m20)', () => {
   afterEach(cleanup);
 
   it('groups the units by side and does not repeat the open activation on every card', async () => {
-    const red = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "red-a", "name": "Red Alpha", "side": "red"')
-      .replace('"canActivate": true, "activationBlocker": null', '"canActivate": false, "activationBlocker": "Alpha Squad is still activated."');
-    const blueTwo = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad"', '"id": "beta", "name": "Beta Squad"')
-      .replace('"canActivate": true, "activationBlocker": null', '"canActivate": false, "activationBlocker": "Alpha Squad is still activated."');
+    const red = wholeUnit
+      .replace(
+        '"id": "alpha", "name": "Alpha Squad", "side": "blue"',
+        '"id": "red-a", "name": "Red Alpha", "side": "red"',
+      )
+      .replace(
+        '"canActivate": true, "activationBlocker": null',
+        '"canActivate": false, "activationBlocker": "Alpha Squad is still activated."',
+      );
+    const blueTwo = wholeUnit
+      .replace('"id": "alpha", "name": "Alpha Squad"', '"id": "beta", "name": "Beta Squad"')
+      .replace(
+        '"canActivate": true, "activationBlocker": null',
+        '"canActivate": false, "activationBlocker": "Alpha Squad is still activated."',
+      );
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
-    readGame.mockResolvedValue({ ...snapshotFrom(`${red},${wholeUnit},${blueTwo}`), turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' });
+    readGame.mockResolvedValue({
+      ...snapshotFrom(`${red},${wholeUnit},${blueTwo}`),
+      turnNumber: 1,
+      phase: 'Activating',
+      activatingUnitId: 'alpha',
+    });
     render(<StarGruntView />);
     expect(await screen.findByText('Reopened Hill 43.', { selector: '.next-step-notice span' })).toBeTruthy();
 
@@ -648,10 +746,22 @@ describe('StarGrunt shots past effective range (playtest m21)', () => {
   afterEach(cleanup);
 
   it('asks before a shot the range table says can score nothing, and fires only on a yes', async () => {
-    const armed = wholeUnit.replace('"weaponLegality": []', '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]');
-    const enemy = wholeUnit.replace('"id": "alpha", "name": "Alpha Squad", "side": "blue"', '"id": "bravo", "name": "Bravo Squad", "side": "red"');
-    const table = '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 12 }], "rangeDice": [], "effectiveBands": 2, "lowestLeadershipValue": 2, "highestLeadershipValue": 5 },';
-    const game = { ...snapshotFrom(`${armed},${enemy}`, table), turnNumber: 1, phase: 'Activating', activatingUnitId: 'alpha' };
+    const armed = wholeUnit.replace(
+      '"weaponLegality": []',
+      '"weaponLegality": [{ "name": "Rifles", "canFire": true, "blocker": null }]',
+    );
+    const enemy = wholeUnit.replace(
+      '"id": "alpha", "name": "Alpha Squad", "side": "blue"',
+      '"id": "bravo", "name": "Bravo Squad", "side": "red"',
+    );
+    const table =
+      '"profile": { "bandWidths": [{ "qualityDie": 8, "inches": 12 }], "rangeDice": [], "effectiveBands": 2, "lowestLeadershipValue": 2, "highestLeadershipValue": 5 },';
+    const game = {
+      ...snapshotFrom(`${armed},${enemy}`, table),
+      turnNumber: 1,
+      phase: 'Activating',
+      activatingUnitId: 'alpha',
+    };
     localStorage.setItem(starGruntGameKey, JSON.stringify(handle));
     readGame.mockResolvedValue(game);
     fire.mockResolvedValue(game);

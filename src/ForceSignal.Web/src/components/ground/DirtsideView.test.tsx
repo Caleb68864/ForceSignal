@@ -3,7 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirtsideGameKey } from '../../constants.ts';
 import { ApiRequestError } from '../../lib/api.ts';
-import type { DirtsideElementState, DirtsideGameCreated, DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
+import type {
+  DirtsideElementState,
+  DirtsideGameCreated,
+  DirtsidePlatoonState,
+  DirtsideSnapshot,
+  GameHandle,
+} from '../../types.ts';
 import { DirtsideView } from './DirtsideView.tsx';
 
 const readGame = vi.fn<(game: GameHandle) => Promise<DirtsideSnapshot>>();
@@ -164,7 +170,9 @@ describe('DirtsideView element movement', () => {
   // The name appears in the roster as well as in the open activation, and only the activation row
   // carries the markers, so the row is found by the marker rather than by the name alone.
   const activationRow = async () =>
-    (await screen.findAllByText(/Alpha One/)).map((node) => node.textContent ?? '').find((text) => text.includes('move'));
+    (await screen.findAllByText(/Alpha One/))
+      .map((node) => node.textContent ?? '')
+      .find((text) => text.includes('move'));
 
   it('shows the movement the server says the element has now', async () => {
     readGame.mockResolvedValue(activating([element()]));
@@ -199,10 +207,7 @@ describe('DirtsideView element controls are told apart', () => {
   afterEach(cleanup);
 
   it('names the element in every per-element button', async () => {
-    readGame.mockResolvedValue(activating([
-      element(),
-      element({ id: 'alpha-2', name: 'Alpha Two' }),
-    ]));
+    readGame.mockResolvedValue(activating([element(), element({ id: 'alpha-2', name: 'Alpha Two' })]));
 
     render(<DirtsideView />);
 
@@ -220,11 +225,15 @@ describe('DirtsideView element controls are told apart', () => {
   });
 
   it('renders the recovery refusal as text rather than only as a tooltip', async () => {
-    readGame.mockResolvedValue(activating([element({
-      isSystemsDown: true,
-      canRecoverSystems: false,
-      whyItCannotRecoverSystems: 'The marker went on this activation.',
-    })]));
+    readGame.mockResolvedValue(
+      activating([
+        element({
+          isSystemsDown: true,
+          canRecoverSystems: false,
+          whyItCannotRecoverSystems: 'The marker went on this activation.',
+        }),
+      ]),
+    );
 
     render(<DirtsideView />);
 
@@ -250,10 +259,7 @@ describe('DirtsideView waiting list', () => {
   afterEach(cleanup);
 
   it('names who the activation is waiting on rather than listing ids', async () => {
-    const open = activating([
-      element({ hasChosen: true }),
-      element({ id: 'alpha-2', name: 'Alpha Two' }),
-    ]);
+    const open = activating([element({ hasChosen: true }), element({ id: 'alpha-2', name: 'Alpha Two' })]);
     readGame.mockResolvedValue({ ...open, elementsStillToChoose: ['alpha-2'] });
 
     render(<DirtsideView />);
@@ -330,7 +336,12 @@ describe('DirtsideView status line', () => {
   it('still shows what a command logged when it did log something', async () => {
     const before = { ...snapshot, log: [stale] };
     readGame.mockResolvedValue(before);
-    beginTurn.mockResolvedValue({ ...before, turnNumber: 2, log: [stale, 'Turn 2 began; red keeps the initiative.'], version: 2 });
+    beginTurn.mockResolvedValue({
+      ...before,
+      turnNumber: 2,
+      log: [stale, 'Turn 2 began; red keeps the initiative.'],
+      version: 2,
+    });
 
     render(<DirtsideView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Begin Turn' }));
@@ -346,7 +357,12 @@ describe('DirtsideView status line', () => {
     const full = Array.from({ length: 5 }, (_, index) => `entry ${index}`);
     const before = { ...snapshot, log: full };
     readGame.mockResolvedValue(before);
-    beginTurn.mockResolvedValue({ ...before, turnNumber: 2, log: [...full.slice(1), 'Turn 2 began; red keeps the initiative.'], version: 2 });
+    beginTurn.mockResolvedValue({
+      ...before,
+      turnNumber: 2,
+      log: [...full.slice(1), 'Turn 2 began; red keeps the initiative.'],
+      version: 2,
+    });
 
     render(<DirtsideView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Begin Turn' }));

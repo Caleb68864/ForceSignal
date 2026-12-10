@@ -8,7 +8,6 @@ import type { DirtsideElementState, DirtsidePlatoonState, DirtsideSnapshot, Game
 import { Explain } from './Explain.tsx';
 import { ActionForm } from './ActivationScreen.tsx';
 
-
 const plainValidity: DirtsideValidityInput = {
   colours: 'All',
   valueScale: 'FaceValue',
@@ -25,7 +24,14 @@ type Run = (action: () => Promise<DirtsideSnapshot>, note?: string) => Promise<v
  * switch on `assault.stage`. Nothing is worked out here: the threat levels and what the chits may
  * count are the players', off their own tables, and which stands come off is the game's.
  */
-export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, refusal }: {
+export function DirtsideAssaultPanel({
+  game,
+  snapshot,
+  activating,
+  busy,
+  run,
+  refusal,
+}: {
   game: GameHandle;
   snapshot: DirtsideSnapshot;
   activating: DirtsidePlatoonState;
@@ -70,7 +76,8 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
   if (!assault) {
     const target = enemies.find((unit) => unit.id === launch.targetUnitId) ?? enemies[0] ?? null;
     const canGo = activating.elements.filter(
-      (element) => !element.isDestroyed && !element.isSystemsDown && !element.hasTakenCombatAction && !element.hasStoodDown,
+      (element) =>
+        !element.isDestroyed && !element.isSystemsDown && !element.hasTakenCombatAction && !element.hasStoodDown,
     );
     const going = launch.elementIds.filter((id) => canGo.some((element) => element.id === id));
 
@@ -78,10 +85,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
       <div ref={panelRef} tabIndex={-1} className="card-module" aria-label="Close assault">
         <span className="label module-title">Close assault</span>
         <Explain topic="an assault">
-          Every element you send spends its combat action whether or not the troops go. The threat
-          level and what the chits may count come off your own tables; the platoon needs its quality
-          die and leadership value, and each element its assault chits and kill threshold, or the
-          order is refused.
+          Every element you send spends its combat action whether or not the troops go. The threat level and what the
+          chits may count come off your own tables; the platoon needs its quality die and leadership value, and each
+          element its assault chits and kill threshold, or the order is refused.
         </Explain>
         <div className="table-fields">
           <label>
@@ -90,7 +96,11 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
               value={target?.id ?? ''}
               onChange={(event) => setLaunch((current) => ({ ...current, targetUnitId: event.target.value }))}
             >
-              {enemies.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+              {enemies.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name}
+                </option>
+              ))}
             </select>
           </label>
           <label title="What the order asks of the attackers, off your own table.">
@@ -100,13 +110,19 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
               min="0"
               max="9"
               value={launch.threatLevel}
-              onChange={(event) => setLaunch((current) => ({ ...current, threatLevel: wholeNumberFrom(event.target.value, 0, 0, 9) }))}
+              onChange={(event) =>
+                setLaunch((current) => ({ ...current, threatLevel: wholeNumberFrom(event.target.value, 0, 0, 9) }))
+              }
             />
           </label>
         </div>
         <span className="label">Elements going in</span>
         {canGo.length === 0 ? <p className="constraint-line">Nothing in this platoon can still act.</p> : null}
-        <ElementPicks elements={canGo} chosen={going} onChange={(elementIds) => setLaunch((current) => ({ ...current, elementIds }))} />
+        <ElementPicks
+          elements={canGo}
+          chosen={going}
+          onChange={(elementIds) => setLaunch((current) => ({ ...current, elementIds }))}
+        />
         <ValidityFields
           value={launch.validity}
           onChange={(validity) => setLaunch((current) => ({ ...current, validity }))}
@@ -117,9 +133,24 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
           from={launch.validity}
           onChange={(handToHand) => setLaunch((current) => ({ ...current, handToHand }))}
         />
-        <ActionForm submitLabel="Launch Assault" disabled={busy || !target || going.length === 0} refusal={refusal} onSubmit={() => void run(() => api.launchAssault(game, {
-          targetUnitId: target?.id ?? '', elementIds: going, threatLevel: launch.threatLevel, validity: launch.validity, handToHandValidity: launch.handToHand,
-        }))}><div className="quick-actions" /></ActionForm>
+        <ActionForm
+          submitLabel="Launch Assault"
+          disabled={busy || !target || going.length === 0}
+          refusal={refusal}
+          onSubmit={() =>
+            void run(() =>
+              api.launchAssault(game, {
+                targetUnitId: target?.id ?? '',
+                elementIds: going,
+                threatLevel: launch.threatLevel,
+                validity: launch.validity,
+                handToHandValidity: launch.handToHand,
+              }),
+            )
+          }
+        >
+          <div className="quick-actions" />
+        </ActionForm>
       </div>
     );
   }
@@ -149,9 +180,8 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
       {assault.stage === 'AwaitingDefender' ? (
         <>
           <Explain topic="standing against an assault">
-            The defenders take a confidence test. Standing goes to a round; giving way goes straight
-            to the attackers' follow-through. A platoon whose nerve has already gone gives way without
-            a test.
+            The defenders take a confidence test. Standing goes to a round; giving way goes straight to the attackers'
+            follow-through. A platoon whose nerve has already gone gives way without a test.
           </Explain>
           <label title="What holding asks of the defenders, off your own table.">
             Threat level
@@ -160,11 +190,17 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
               min="0"
               max="9"
               value={stand.threatLevel}
-              onChange={(event) => setStand((current) => ({ ...current, threatLevel: wholeNumberFrom(event.target.value, 0, 0, 9) }))}
+              onChange={(event) =>
+                setStand((current) => ({ ...current, threatLevel: wholeNumberFrom(event.target.value, 0, 0, 9) }))
+              }
             />
           </label>
           <span className="label">Elements holding</span>
-          <ElementPicks elements={canStand} chosen={holding} onChange={(elementIds) => setStand((current) => ({ ...current, elementIds }))} />
+          <ElementPicks
+            elements={canStand}
+            chosen={holding}
+            onChange={(elementIds) => setStand((current) => ({ ...current, elementIds }))}
+          />
           <ValidityFields
             value={stand.validity}
             onChange={(validity) => setStand((current) => ({ ...current, validity }))}
@@ -175,28 +211,49 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
             from={stand.validity}
             onChange={(handToHand) => setStand((current) => ({ ...current, handToHand }))}
           />
-          <ActionForm submitLabel="Stand" disabled={busy || holding.length === 0} refusal={refusal} onSubmit={() => void run(() => api.standAgainstAssault(game, {
-            elementIds: holding, threatLevel: stand.threatLevel, validity: stand.validity, handToHandValidity: stand.handToHand,
-          }))}><div className="quick-actions" /></ActionForm>
+          <ActionForm
+            submitLabel="Stand"
+            disabled={busy || holding.length === 0}
+            refusal={refusal}
+            onSubmit={() =>
+              void run(() =>
+                api.standAgainstAssault(game, {
+                  elementIds: holding,
+                  threatLevel: stand.threatLevel,
+                  validity: stand.validity,
+                  handToHandValidity: stand.handToHand,
+                }),
+              )
+            }
+          >
+            <div className="quick-actions" />
+          </ActionForm>
         </>
       ) : null}
 
       {assault.stage === 'AwaitingRound' ? (
         <>
           <Explain topic="an assault round">
-            Both sides draw and the game removes the stands that go, in the order they were committed.
-            Move the models the log names.
+            Both sides draw and the game removes the stands that go, in the order they were committed. Move the models
+            the log names.
           </Explain>
-          <ActionForm submitLabel={`Fight Round ${assault.round}`} disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.fightAssaultRound(game))}><div className="quick-actions" /></ActionForm>
+          <ActionForm
+            submitLabel={`Fight Round ${assault.round}`}
+            disabled={busy}
+            refusal={refusal}
+            onSubmit={() => void run(() => api.fightAssaultRound(game))}
+          >
+            <div className="quick-actions" />
+          </ActionForm>
         </>
       ) : null}
 
       {assault.stage === 'AwaitingAftermath' ? (
         <>
           <Explain topic="the aftermath">
-            Each side tests its nerve against what it just lost, the defender first. Both threat
-            levels come off your own table; if the defender breaks the attacker is never asked, and
-            if both hold the next round is hand to hand.
+            Each side tests its nerve against what it just lost, the defender first. Both threat levels come off your
+            own table; if the defender breaks the attacker is never asked, and if both hold the next round is hand to
+            hand.
           </Explain>
           <div className="table-fields">
             <label title="The threat a side faces after light losses, off your own table.">
@@ -206,7 +263,9 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
                 min="0"
                 max="9"
                 value={aftermath.light}
-                onChange={(event) => setAftermath((current) => ({ ...current, light: wholeNumberFrom(event.target.value, 0, 0, 9) }))}
+                onChange={(event) =>
+                  setAftermath((current) => ({ ...current, light: wholeNumberFrom(event.target.value, 0, 0, 9) }))
+                }
               />
             </label>
             <label title="The threat a side faces after heavy losses, off your own table.">
@@ -216,22 +275,35 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
                 min="0"
                 max="9"
                 value={aftermath.heavy}
-                onChange={(event) => setAftermath((current) => ({ ...current, heavy: wholeNumberFrom(event.target.value, 0, 0, 9) }))}
+                onChange={(event) =>
+                  setAftermath((current) => ({ ...current, heavy: wholeNumberFrom(event.target.value, 0, 0, 9) }))
+                }
               />
             </label>
           </div>
-          <ActionForm submitLabel="Resolve Aftermath" disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.resolveAssaultAftermath(game, {
-            lightCasualtyThreat: aftermath.light, heavyCasualtyThreat: aftermath.heavy,
-          }))}><div className="quick-actions" /></ActionForm>
+          <ActionForm
+            submitLabel="Resolve Aftermath"
+            disabled={busy}
+            refusal={refusal}
+            onSubmit={() =>
+              void run(() =>
+                api.resolveAssaultAftermath(game, {
+                  lightCasualtyThreat: aftermath.light,
+                  heavyCasualtyThreat: aftermath.heavy,
+                }),
+              )
+            }
+          >
+            <div className="quick-actions" />
+          </ActionForm>
         </>
       ) : null}
 
       {assault.stage === 'AwaitingFollowThrough' ? (
         <>
           <Explain topic="following through">
-            The position is taken. The attackers may test to press on: a pass gives them a whole
-            extra activation on the spot. End Activation declines the test and consolidates where
-            they are.
+            The position is taken. The attackers may test to press on: a pass gives them a whole extra activation on the
+            spot. End Activation declines the test and consolidates where they are.
           </Explain>
           <label title="What pressing on asks of the attackers, off your own table.">
             Threat level
@@ -243,14 +315,25 @@ export function DirtsideAssaultPanel({ game, snapshot, activating, busy, run, re
               onChange={(event) => setFollowThreat(wholeNumberFrom(event.target.value, 0, 0, 9))}
             />
           </label>
-          <ActionForm submitLabel="Follow Through" disabled={busy} refusal={refusal} onSubmit={() => void run(() => api.followThrough(game, followThreat))}><div className="quick-actions" /></ActionForm>
+          <ActionForm
+            submitLabel="Follow Through"
+            disabled={busy}
+            refusal={refusal}
+            onSubmit={() => void run(() => api.followThrough(game, followThreat))}
+          >
+            <div className="quick-actions" />
+          </ActionForm>
         </>
       ) : null}
     </div>
   );
 }
 
-function ElementPicks({ elements, chosen, onChange }: {
+function ElementPicks({
+  elements,
+  chosen,
+  onChange,
+}: {
   elements: DirtsideElementState[];
   chosen: string[];
   onChange: (ids: string[]) => void;
@@ -263,11 +346,9 @@ function ElementPicks({ elements, chosen, onChange }: {
           <input
             type="checkbox"
             checked={chosen.includes(element.id)}
-            onChange={(event) => onChange(
-              event.target.checked
-                ? [...chosen, element.id]
-                : chosen.filter((id) => id !== element.id),
-            )}
+            onChange={(event) =>
+              onChange(event.target.checked ? [...chosen, element.id] : chosen.filter((id) => id !== element.id))
+            }
           />
         </label>
       ))}
@@ -276,7 +357,12 @@ function ElementPicks({ elements, chosen, onChange }: {
 }
 
 /** What the chits may count. Off the card; the prefix keeps two sets of these apart on one screen. */
-function ValidityFields({ value, onChange, title, prefix }: {
+function ValidityFields({
+  value,
+  onChange,
+  title,
+  prefix,
+}: {
   value: DirtsideValidityInput;
   onChange: (next: DirtsideValidityInput) => void;
   title?: string;
@@ -288,29 +374,49 @@ function ValidityFields({ value, onChange, title, prefix }: {
       <label>
         {name('Colours that count', 'colours')}
         <select value={value.colours} onChange={(event) => onChange({ ...value, colours: event.target.value })}>
-          {chitColourSets.map((colour) => <option key={colour} value={colour}>{colour}</option>)}
+          {chitColourSets.map((colour) => (
+            <option key={colour} value={colour}>
+              {colour}
+            </option>
+          ))}
         </select>
       </label>
       <label>
         {name('Value scale', 'value scale')}
         <select value={value.valueScale} onChange={(event) => onChange({ ...value, valueScale: event.target.value })}>
-          {valueScales.map((scale) => <option key={scale} value={scale}>{wordsFor(scale)}</option>)}
+          {valueScales.map((scale) => (
+            <option key={scale} value={scale}>
+              {wordsFor(scale)}
+            </option>
+          ))}
         </select>
       </label>
       <label title="True when the special chits do something.">
         {name('Specials count', 'specials count')}
-        <input type="checkbox" checked={value.specialsCount} onChange={(event) => onChange({ ...value, specialsCount: event.target.checked })} />
+        <input
+          type="checkbox"
+          checked={value.specialsCount}
+          onChange={(event) => onChange({ ...value, specialsCount: event.target.checked })}
+        />
       </label>
       <label title="True when these chits cannot harm the target at all.">
         {name('Ineffective', 'ineffective')}
-        <input type="checkbox" checked={value.isIneffective} onChange={(event) => onChange({ ...value, isIneffective: event.target.checked })} />
+        <input
+          type="checkbox"
+          checked={value.isIneffective}
+          onChange={(event) => onChange({ ...value, isIneffective: event.target.checked })}
+        />
       </label>
     </div>
   );
 }
 
 /** From the second round on the cover has stopped mattering. Left out when there was none to lose. */
-function HandToHandToggle({ value, from, onChange }: {
+function HandToHandToggle({
+  value,
+  from,
+  onChange,
+}: {
   value: DirtsideValidityInput | null;
   from: DirtsideValidityInput;
   onChange: (next: DirtsideValidityInput | null) => void;
@@ -319,7 +425,11 @@ function HandToHandToggle({ value, from, onChange }: {
     <>
       <label title="Tick when the chits read differently once the fighting is hand to hand. Leave it when there was no cover to lose.">
         Hand-to-hand reads differently
-        <input type="checkbox" checked={value !== null} onChange={(event) => onChange(event.target.checked ? { ...from } : null)} />
+        <input
+          type="checkbox"
+          checked={value !== null}
+          onChange={(event) => onChange(event.target.checked ? { ...from } : null)}
+        />
       </label>
       {value ? <ValidityFields value={value} onChange={onChange} prefix="Hand-to-hand" /> : null}
     </>

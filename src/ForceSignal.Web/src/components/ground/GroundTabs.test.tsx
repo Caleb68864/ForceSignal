@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GroundTabs } from './GroundTabs.tsx';
 
-const tabs = [{ id: 'roster', label: 'Roster', panel: <p>Roster panel</p> }, { id: 'numbers', label: 'Numbers', panel: <p>Numbers panel</p> }, { id: 'log', label: 'Log', panel: <p>Log panel</p> }];
+const tabs = [
+  { id: 'roster', label: 'Roster', panel: <p>Roster panel</p> },
+  { id: 'numbers', label: 'Numbers', panel: <p>Numbers panel</p> },
+  { id: 'log', label: 'Log', panel: <p>Log panel</p> },
+];
 
 describe('GroundTabs', () => {
   afterEach(cleanup);
