@@ -21,6 +21,21 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
+## STATUS CHECKPOINT 2026-12-14 (cleanup queue, WIP)
+
+Branch `luna/2026-12-10-cleanup`, worktree `/home/caleb/Projects/ForceSignal-cleanup` (from master `3d9d900`, 3 commits ahead, no PR yet).
+**The spec output (16 modified files plus new tests/reports under `src/ForceSignal.Web` and `project/specs/`) is UNCOMMITTED, UNAUDITED WIP on that worktree's disk;** only this docs note and the earlier 3 commits are pushed.
+
+Done before: PRs #31 to #35 (redesign Phases 0 to 5), merged. Open roadmap items otherwise need rules text or real devices.
+
+Queue `project/specs/` (specs 100 to 199), state at 11:35 CST:
+- done: 100-105 (ground back button), 110-112 (public status view, delete old workspace, CSS purge), 131 (activation reset)
+- done but PARTIAL: 120 (scroll-restore waits; unowned `StarGruntView.tsx` parse error blocked the final rerun), 130 (central test cleanup; eslint errors in `useGroundSheet.ts` blocked verification). Also an intermittent flake in `main.shell.test.tsx` test_09 (see `reports/integration-gate2-1.md`)
+- running: 121 (lazy ground views). Not started: 122, 123, 132, 199
+- audit (`--audit 5`): not run yet for any spec. Do not merge before it is clean.
+
+To resume: the shared `/home/caleb/Projects/codex-luna/run_specs.py` only globs two-digit ids, so use a copy with the glob `[0-9][0-9]*-*.md` and `spec_id = path.name.split("-")[0]`, then `python3 <copy> --repo /home/caleb/Projects/ForceSignal-cleanup --jobs 3`; then `... --audit 5`; run the full web and .NET suites; commit, PR, merge.
+
 ## Workflow redesign, Phase 4: the Full Thrust play screens (`luna/2026-12-08-redesign-p4`, 2026-12-08)
 
 This queue built the Full Thrust play screen with a phase tab, Play Map, Ships and Log bottom tabs; Orders, Fire and Ships screens; the helm sheet; and the debrief screen with Play again. Setup and the ground games belong to other phases.
