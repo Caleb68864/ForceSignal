@@ -4,6 +4,7 @@ import { phaseWords } from './groundNextStep.ts';
 
 export type Screen = 'home' | 'setup' | 'play' | 'debrief';
 export type GroundSystem = 'stargrunt' | 'dirtside';
+export type RouteSystem = 'fullthrust' | GroundSystem | null;
 export type LinkState = 'live' | 'reconnecting' | 'offline';
 export type GroundStatus = {
   system: GroundSystem;
@@ -61,17 +62,21 @@ export function titleFor(state: ShellState): string {
   return `Turn ${state.groundStatus.turnNumber} · ${phaseWords(state.groundStatus.phase)}`;
 }
 
-export function sheetsFor(screen: Screen): readonly string[] {
+export function sheetsFor(screen: Screen, system: RouteSystem = null): readonly string[] {
   if (screen === 'home') return ['new', 'join', 'help'];
-  if (screen === 'setup') return ['menu', 'help', 'numbers', 'table', 'fleet'];
+  if (screen === 'setup') {
+    if (system === 'stargrunt') return ['menu', 'help', 'numbers', 'forces', 'device'];
+    if (system === 'dirtside') return ['menu', 'help', 'numbers', 'tables', 'chitpot', 'forces', 'device'];
+    return ['menu', 'help', 'numbers', 'table', 'fleet'];
+  }
   return ['menu', 'help'];
 }
 
-export function resolveRoute(screen: Screen, hash: string): string[] {
+export function resolveRoute(screen: Screen, hash: string, system: RouteSystem = null): string[] {
   const segments = hash.replace(/^#/, '').split('/').filter(Boolean);
   if (segments[0] !== screen) return [screen];
-  if (screen === 'setup' && segments.length === 4 && segments[1] === 'fleet' && segments[2] === 'ship' && segments[3]) return segments;
+  if (screen === 'setup' && (system === null || system === 'fullthrust') && segments.length === 4 && segments[1] === 'fleet' && segments[2] === 'ship' && segments[3]) return segments;
   if (segments.length > 2) return [screen];
-  if (segments.length === 2 && !sheetsFor(screen).includes(segments[1])) return [screen];
+  if (segments.length === 2 && !sheetsFor(screen, system).includes(segments[1])) return [screen];
   return segments.length === 2 ? [screen, segments[1]] : [screen];
 }

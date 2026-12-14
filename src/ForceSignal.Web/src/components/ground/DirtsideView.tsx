@@ -56,6 +56,8 @@ import { ActionForm, ActivationScreen } from './ActivationScreen.tsx';
 import { GroundTabs } from './GroundTabs.tsx';
 import { GroundSidePicker } from './GroundSidePicker.tsx';
 import { useGroundSide } from './useGroundSide.ts';
+import { useGroundSheet } from './useGroundSheet.ts';
+import type { GroundSheetProps } from './useGroundSheet.ts';
 import { sideWords } from '../../lib/groundSide.ts';
 import { debriefFromDirtside, logExportName, logExportText } from './groundDebrief.ts';
 
@@ -85,12 +87,13 @@ export function DirtsideView({
   menuOpen,
   onCloseMenu,
   onHome,
+  ...sheetProps
 }: {
   onStatus?: (status: GroundStatus | null) => void;
   menuOpen?: boolean;
   onCloseMenu?: () => void;
   onHome?: () => void;
-} = {}) {
+} & GroundSheetProps = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
   const [game, setGame] = useState<GameHandle | null>(() => readStored(dirtsideGameKey, normalizeGameHandle));
   const [snapshot, setSnapshot] = useState<DirtsideSnapshot | null>(null);
@@ -125,19 +128,30 @@ export function DirtsideView({
   const [editingPlatoonId, setEditingPlatoonId] = useState<string | null>(null);
   // Who can see the next move, by tape and eyeball. Cleared by the move it was asked about.
   const [watchers, setWatchers] = useState<string[]>([]);
-  const [activationForm, setActivationForm] = useState('moves');
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [activation, setActivation] = useState({
+    unitId: snapshot?.activatingUnitId ?? null,
+    form: 'moves',
+    refusal: null as string | null,
+  });
+  const currentActivationUnitId = snapshot?.activatingUnitId ?? null;
+  if (activation.unitId !== currentActivationUnitId) {
+    setActivation({ unitId: currentActivationUnitId, form: 'moves', refusal: null });
+  }
+  const activationForm = activation.unitId === currentActivationUnitId ? activation.form : 'moves';
+  const refusal = activation.unitId === currentActivationUnitId ? activation.refusal : null;
+  const setActivationForm = (form: string) =>
+    setActivation((current) => ({
+      unitId: currentActivationUnitId,
+      form,
+      refusal: current.unitId === currentActivationUnitId ? current.refusal : null,
+    }));
+  const setRefusal = (message: string | null) =>
+    setActivation((current) => ({
+      unitId: currentActivationUnitId,
+      form: current.unitId === currentActivationUnitId ? current.form : 'moves',
+      refusal: message,
+    }));
   const [gameTab, setGameTab] = useState('platoons');
-  const previousActivation = useRef<string | null>(null);
-  useEffect(() => {
-    const current = snapshot?.activatingUnitId ?? null;
-    if (current !== previousActivation.current) {
-      previousActivation.current = current;
-      setActivationForm('moves');
-      setRefusal(null);
-    }
-  }, [snapshot?.activatingUnitId]);
-
   const [shot, setShot] = useState({
     elementId: '',
     weapon: '',
@@ -161,7 +175,30 @@ export function DirtsideView({
   // them in. There is no fallback behind this one - a game with no rows refuses its first shot and
   // says which row it wanted - which is why the form says so rather than letting them find out.
   const [profile, setProfile] = useState<DirtsideProfileDraft>(emptyProfileDraft);
-  const [sheet, setSheet] = useState<'numbers' | 'tables' | 'chitpot' | 'forces' | 'device' | null>(null);
+  const {
+    sheet,
+    open: openSheet,
+    close: closeSheet,
+  } = useGroundSheet(['numbers', 'tables', 'chitpot', 'forces', 'device'] as const, sheetProps);
+  const seededFor = useRef<string | null>(null);
+  const draftFromSnapshot = useCallback(() => {
+    if (!snapshot) return;
+    const draft = dirtsideNumbersFromSnapshot(snapshot.profile, snapshot.chitPot);
+    setProfile(draft.profile);
+    setPot(draft.chitPot);
+  }, [snapshot]);
+  useEffect(() => {
+    if (!sheet) {
+      seededFor.current = null;
+      return;
+    }
+    if (sheet === 'numbers' || sheet === 'tables' || sheet === 'chitpot') {
+      if (snapshot && seededFor.current !== sheet) {
+        draftFromSnapshot();
+        seededFor.current = sheet;
+      }
+    }
+  }, [sheet, snapshot, draftFromSnapshot]);
   const [savedProfiles, setSavedProfiles] = useState(() => listGroundProfiles('dirtside'));
   const [selectedSaved, setSelectedSaved] = useState('');
   const [savedName, setSavedName] = useState('');
@@ -278,7 +315,7 @@ export function DirtsideView({
       setSnapshot(created.snapshot);
       setProfile(emptyProfileDraft());
       setPot(emptyChitPotDraft());
-      setSheet(null);
+      closeSheet();
       say(`Started ${created.snapshot.name}. Open the cards to set it up.`);
     } catch (error) {
       fail(error);
@@ -608,13 +645,7 @@ export function DirtsideView({
     const counts = snapshot.sides
       .map((side) => `${side}: ${snapshot.units.filter((unit) => unit.side === side).length} platoons`)
       .join(', ');
-    const closeSheet = () => setSheet(null);
     const savedValue = savedProfiles.find((item) => item.name === selectedSaved);
-    const draftFromSnapshot = () => {
-      const draft = dirtsideNumbersFromSnapshot(snapshot.profile, snapshot.chitPot);
-      setProfile(draft.profile);
-      setPot(draft.chitPot);
-    };
     const saveNumbers = () =>
       void run(
         () => api.setProfile(game, toProfileInput(profile) ?? null, toChitPotInput(pot)),
@@ -986,7 +1017,8 @@ export function DirtsideView({
       ) : null;
     const enterSheet = (target: typeof sheet) => {
       draftFromSnapshot();
-      setSheet(target);
+      seededFor.current = target;
+      if (target) openSheet(target);
     };
     const begin = () => {
       if (!snapshot.profile?.firerWalk && !window.confirm(builtInWalkQuestion)) {
@@ -1033,14 +1065,14 @@ export function DirtsideView({
               title: 'Forces',
               state: counts || 'No sides',
               tone: forceReady ? 'ready' : 'attention',
-              onOpen: () => setSheet('forces'),
+              onOpen: () => openSheet('forces'),
             },
             {
               id: 'device',
               title: 'This device',
               state: `This phone plays ${sideWords(sideChoice)}`,
               tone: 'idle',
-              onOpen: () => setSheet('device'),
+              onOpen: () => openSheet('device'),
             },
           ]}
           sheet={

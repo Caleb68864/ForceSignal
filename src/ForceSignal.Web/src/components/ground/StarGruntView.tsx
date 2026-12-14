@@ -49,6 +49,8 @@ import { Explain } from './Explain.tsx';
 import { GroundSetupBoard } from './GroundSetupBoard.tsx';
 import { GroundSidePicker } from './GroundSidePicker.tsx';
 import { useGroundSide } from './useGroundSide.ts';
+import { useGroundSheet } from './useGroundSheet.ts';
+import type { GroundSheetProps } from './useGroundSheet.ts';
 import { sideWords } from '../../lib/groundSide.ts';
 import { ActivationScreen, ActionForm } from './ActivationScreen.tsx';
 import { GroundTabs } from './GroundTabs.tsx';
@@ -195,12 +197,15 @@ export function StarGruntView({
   menuOpen,
   onCloseMenu,
   onHome,
+  sheet: sheetProp,
+  onOpenSheet,
+  onCloseSheet,
 }: {
   onStatus?: (status: GroundStatus | null) => void;
   menuOpen?: boolean;
   onCloseMenu?: () => void;
   onHome?: () => void;
-} = {}) {
+} & GroundSheetProps = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
   const [handle, setHandle] = useState<GameHandle | null>(() => readStored(starGruntGameKey, normalizeGameHandle));
   const [snapshot, setSnapshot] = useState<StarGruntSnapshot | null>(null);
@@ -214,7 +219,16 @@ export function StarGruntView({
   const [savedProfiles, setSavedProfiles] = useState(() => listGroundProfiles('stargrunt'));
   const [selectedSaved, setSelectedSaved] = useState('');
   const [savedName, setSavedName] = useState('');
-  const [sheet, setSheet] = useState<'numbers' | 'forces' | 'device' | null>(null);
+  const {
+    sheet,
+    open: openSheet,
+    close: closeSheet,
+  } = useGroundSheet(['numbers', 'forces', 'device'] as const, {
+    sheet: sheetProp,
+    onOpenSheet,
+    onCloseSheet,
+  });
+  const seededFor = useRef<'numbers' | null>(null);
   const [unitForm, setUnitForm] = useState<UnitForm>(newUnitForm);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -223,14 +237,42 @@ export function StarGruntView({
   const [threatLevel, setThreatLevel] = useState(newThreatLevel);
   const [assault, setAssault] = useState(newAssaultForm);
   const [shot, setShot] = useState<ShotForm>(newShotForm);
-  const [activationForm, setActivationForm] = useState('actions');
+  const [activation, setActivation] = useState({
+    unitId: snapshot?.activatingUnitId ?? null,
+    form: 'actions',
+    refusal: null as string | null,
+  });
   const [gameTab, setGameTab] = useState('roster');
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const previousActivator = useRef<string | null>(null);
+  const currentActivationUnitId = snapshot?.activatingUnitId ?? null;
+  if (activation.unitId !== currentActivationUnitId) {
+    setActivation({ unitId: currentActivationUnitId, form: 'actions', refusal: null });
+  }
+  const activationForm = activation.unitId === currentActivationUnitId ? activation.form : 'actions';
+  const refusal = activation.unitId === currentActivationUnitId ? activation.refusal : null;
+  const setActivationForm = (form: string) =>
+    setActivation((current) => ({
+      unitId: currentActivationUnitId,
+      form,
+      refusal: current.unitId === currentActivationUnitId ? current.refusal : null,
+    }));
+  const setRefusal = (message: string | null) =>
+    setActivation((current) => ({
+      unitId: currentActivationUnitId,
+      form: current.unitId === currentActivationUnitId ? current.form : 'actions',
+      refusal: message,
+    }));
   // The range table off the user's own rulebook. Starts empty and stays empty unless they read it
   // in. There is no fallback behind it - a shot that needs an entry nobody made is refused, naming
   // it - which is why the form says so rather than letting them find out mid-firefight.
   const [profile, setProfile] = useState<StarGruntProfileDraft>(emptyStarGruntProfileDraft);
+  useEffect(() => {
+    if (sheet === 'numbers' && snapshot && seededFor.current !== 'numbers') {
+      setProfile(starGruntDraftFromProfile(snapshot.profile));
+      seededFor.current = 'numbers';
+    } else if (sheet !== 'numbers') {
+      seededFor.current = null;
+    }
+  }, [sheet, snapshot]);
 
   /**
    * Whether a threat level has been picked. "Not entered" used to roll as threat 0 and dropped a unit
@@ -485,14 +527,6 @@ export function StarGruntView({
     };
   }, [handle, snapshot]);
 
-  useEffect(() => {
-    if (previousActivator.current !== (snapshot?.activatingUnitId ?? null)) {
-      previousActivator.current = snapshot?.activatingUnitId ?? null;
-      setActivationForm('actions');
-      setRefusal(null);
-    }
-  }, [snapshot?.activatingUnitId]);
-
   if (!handle || !snapshot) {
     return (
       <section className="stargrunt card-module" aria-label="StarGrunt setup">
@@ -663,7 +697,6 @@ export function StarGruntView({
       .join(', ');
     const forceReady =
       snapshot.sides.length === 2 && snapshot.sides.every((side) => snapshot.units.some((unit) => unit.side === side));
-    const closeSheet = () => setSheet(null);
     const savedValue = (item: string) => savedProfiles.find((entry) => entry.name === item);
     const sheetContent =
       sheet === 'numbers' ? (
@@ -1030,7 +1063,8 @@ export function StarGruntView({
               tone: profileEmpty ? 'attention' : 'ready',
               onOpen: () => {
                 setProfile(starGruntDraftFromProfile(snapshot.profile));
-                setSheet('numbers');
+                seededFor.current = 'numbers';
+                openSheet('numbers');
               },
             },
             {
@@ -1038,14 +1072,14 @@ export function StarGruntView({
               title: 'Forces',
               state: counts || 'No sides',
               tone: forceReady ? 'ready' : 'attention',
-              onOpen: () => setSheet('forces'),
+              onOpen: () => openSheet('forces'),
             },
             {
               id: 'device',
               title: 'This device',
               state: `This phone plays ${deviceSide}`,
               tone: 'idle',
-              onOpen: () => setSheet('device'),
+              onOpen: () => openSheet('device'),
             },
           ]}
           sheet={

@@ -235,17 +235,7 @@ small,
   text-transform: none;
 }
 
-.profile-note {
-  display: block;
-  max-width: 430px;
-  margin-top: 4px;
-  font-size: 0.7rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
 .panel,
-.shipyard,
 .table-setup,
 .fleet-transfer,
 .ship-editor,
@@ -269,7 +259,6 @@ small,
 
 .panel::before,
 .ship-card::before,
-.shipyard::before,
 .table-setup::before,
 .fleet-transfer::before,
 .ship-editor::before {
@@ -284,24 +273,11 @@ small,
 
 .panel > *,
 .ship-card > *,
-.shipyard > *,
 .table-setup > *,
 .fleet-transfer > *,
 .ship-editor > * {
   position: relative;
   z-index: 1;
-}
-
-.auth-grid {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) 160px;
-  gap: 12px;
-  padding: 18px;
-}
-
-.auth-wide {
-  grid-column: 1 / -1;
-  justify-self: end;
 }
 
 .workspace {
@@ -311,7 +287,6 @@ small,
   align-items: start;
 }
 
-.shipyard,
 .table-setup,
 .fleet-transfer,
 .ship-editor {
@@ -349,72 +324,6 @@ small,
 .table-setup button {
   min-height: 36px;
   font-size: 0.78rem;
-}
-
-.setup-workflow {
-  display: grid;
-  gap: 12px;
-  margin-top: 14px;
-  border: 1px solid rgba(71, 241, 255, 0.24);
-  padding: 12px;
-  background:
-    linear-gradient(90deg, rgba(71, 241, 255, 0.04), transparent 36%),
-    rgba(1, 9, 12, 0.62);
-}
-
-.setup-title {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: end;
-}
-
-.setup-title p {
-  max-width: 440px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-align: right;
-  text-transform: uppercase;
-}
-
-.active-fleet-select {
-  min-width: 180px;
-}
-
-.setup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(220px, 0.7fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.fleet-identity {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.transfer-summary {
-  display: grid;
-  gap: 2px;
-  border: 1px solid rgba(245, 199, 102, 0.28);
-  padding: 10px;
-  background: rgba(1, 9, 12, 0.76);
-}
-
-.transfer-summary strong {
-  color: var(--amber);
-  font-family: Consolas, "Cascadia Mono", monospace;
-  font-size: 1.45rem;
-  line-height: 1;
-}
-
-.transfer-summary span {
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 900;
-  text-transform: uppercase;
 }
 
 .fleet-transfer .quick-actions {
@@ -513,7 +422,6 @@ small,
   border-bottom: 1px solid rgba(71, 241, 255, 0.2);
 }
 
-.match-counters,
 .ship-alerts,
 .quick-actions {
   display: flex;
@@ -521,7 +429,6 @@ small,
   gap: 6px;
 }
 
-.match-counters span,
 .ship-alerts span {
   border: 1px solid #1f626c;
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
@@ -1505,11 +1412,6 @@ small,
   font-size: 0.68rem;
 }
 
-.ship-card-tabs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 0;
-}
-
 .selected-action-tabs button.active,
 .map-controls button.active {
   border-color: var(--amber);
@@ -1743,7 +1645,6 @@ small,
 .view-tabs,
 .preturn-checklist,
 .card-actions,
-.ship-card-tabs,
 .ship-editor,
 .order-form,
 .firing-console,
@@ -2153,10 +2054,8 @@ small,
     width: fit-content;
   }
 
-  .auth-grid,
   .workspace,
   .columns,
-  .setup-grid,
   .map-inspector,
   .order-form,
   .firing-console,
@@ -2180,26 +2079,12 @@ small,
     font-size: 1.05rem;
   }
 
-  .auth-wide {
-    justify-self: stretch;
-  }
-
   .weapon-row {
     grid-template-columns: 1fr;
   }
 
   .ship-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .setup-title {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .setup-title p {
-    max-width: none;
-    text-align: left;
   }
 
   .map-head {
@@ -2283,10 +2168,8 @@ small,
   }
 
   .board,
-.fleet-transfer,
-.shipyard,
-.setup-workflow,
-.ship-card {
+  .fleet-transfer,
+  .ship-card {
     padding: 12px;
   }
 
@@ -2315,10 +2198,6 @@ small,
   }
 
   .view-tabs {
-    grid-template-columns: 1fr;
-  }
-
-  .fleet-identity {
     grid-template-columns: 1fr;
   }
 
@@ -2406,11 +2285,9 @@ small,
 
   .shell {
     padding: 8px;
-  }.auth-grid,
-.board,
-.ship-card,
-.shipyard,
-.ship-editor {
+  }.board,
+  .ship-card,
+  .ship-editor {
     gap: 10px;
     padding: 10px;
   }
@@ -2732,23 +2609,6 @@ small,
   text-transform: uppercase;
 }
 
-.setup-fleet-controls {
-  display: flex;
-  gap: 8px;
-  align-items: end;
-}
-
-.fleet-identity.new-fleet {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px auto;
-  gap: 8px;
-  align-items: end;
-  margin-top: 10px;
-  border: 1px solid rgba(245, 199, 102, 0.4);
-  padding: 10px;
-  background: rgba(1, 9, 12, 0.72);
-}
-
 /* Closing a volley is what rolls its threshold checks, so the button reads as a step, not a cancel. */
 .volley-close {
   border-color: var(--amber);
@@ -3045,22 +2905,6 @@ small,
   padding-bottom: 4px;
 }
 
-.link-button {
-  /* Reads as a link, but is hit with a thumb: the box is a full touch target, the text is not. */
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--amber);
-  text-decoration: underline;
-  text-transform: none;
-  letter-spacing: normal;
-  clip-path: none;
-  cursor: pointer;
-}
-
 @media (max-width: 720px) {
   .help-backdrop {
     padding: 0;
@@ -3308,26 +3152,6 @@ small,
   }
 }
 
-.setup-details > summary,
-.setup-shipyard > summary {
-  /* A full touch target: the Table/rules header was 31px (playtest m17). */
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-  padding: 8px 0;
-  color: var(--line-hot);
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.setup-details[open] > summary,
-.setup-shipyard[open] > summary {
-  margin-bottom: 8px;
-}
-
 @media (max-width: 720px) {
 }
 
@@ -3470,26 +3294,6 @@ small,
   user-select: all;
 }
 
-/* The end of a battle: said once, at the top of the board, with the record a click away. */
-.battle-over {
-  display: grid;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--amber);
-  background: rgba(245, 199, 102, 0.08);
-}
-
-.battle-over h3 {
-  margin: 0;
-  color: var(--amber);
-}
-
-.battle-over-sides {
-  margin: 0;
-  padding-left: 18px;
-}
-
 /* Scrolling something into view - keyboard focus, find, a click - leaves it below the sticky
    "What to do next" line, whose height is measured into --sticky-clearance. */
 html {
@@ -3598,10 +3402,6 @@ html {
   gap: 8px;
   padding-left: 10px;
   border-left: 3px solid var(--line-hot);
-}
-
-.stargrunt-roster-side.side-b {
-  border-left-color: var(--amber);
 }
 
 .stargrunt-unit.activating {
