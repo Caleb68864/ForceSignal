@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import type { MatchSnapshot, Session } from './types.ts';
 import { draftsKey, sessionKey } from './constants.ts';
 
@@ -86,6 +87,7 @@ async function open(snapshot: MatchSnapshot, drafts: Record<string, typeof inven
   };
 }
 
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => { get.mockReset(); post.mockReset(); failReveal = false; hub.notify = undefined; });
 afterEach(() => {
   act(() => {
