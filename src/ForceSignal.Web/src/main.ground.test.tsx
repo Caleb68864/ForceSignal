@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import type { MatchSnapshot, Session, StarGruntSnapshot, GameHandle } from './types.ts';
 import { ApiRequestError } from './lib/api.ts';
 import { gameModeKey, starGruntGameKey } from './constants.ts';
@@ -41,6 +42,7 @@ beforeAll(async () => {
   document.body.innerHTML = '';
 }, 120_000);
 
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.resetModules();

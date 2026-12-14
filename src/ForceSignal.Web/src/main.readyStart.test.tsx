@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import { ApiRequestError } from './lib/api.ts';
 import type { MatchSnapshot, Session } from './types.ts';
 const get = vi.fn<(path: string, token?: string) => Promise<unknown>>();
@@ -14,6 +15,7 @@ vi.mock('react-dom/client', async (actual) => { const a = await actual<typeof im
 const btn = (name: string) => screen.getAllByText(name, { selector: 'button' })[0];
 function unmount() { act(() => { for (const r of roots.splice(0)) r.unmount(); }); }
 beforeAll(async () => { localStorage.clear(); document.body.innerHTML = '<div id="app"></div>'; await import('./main.tsx'); fireEvent.click(await screen.findByText('Start a new game', { selector: 'button' }, { timeout: 60000 })); await screen.findByText('Create Match', { selector: 'button' }, { timeout: 60000 }); unmount(); vi.resetModules(); }, 120000);
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => { window.history.replaceState(null, '', '/'); localStorage.clear(); get.mockReset(); post.mockReset(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
 afterEach(() => { unmount(); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const sess: Session = { matchId: 'match-A', participantId: 'owner', participantToken: 'token-A', joinCode: 'ROOM' };

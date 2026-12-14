@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import type { MatchSnapshot, Session, Ship } from './types.ts';
 
 const get = vi.fn<(path: string, token?: string) => Promise<unknown>>();
@@ -38,6 +39,7 @@ async function mount(snap = state(), asGuest = false) {
   return snap;
 }
 function unmount() { act(() => { for (const root of roots.splice(0)) root.unmount(); }); }
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => { vi.resetModules(); });
 afterEach(() => { unmount(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 

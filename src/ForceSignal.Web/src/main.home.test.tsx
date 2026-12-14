@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import type { MatchSnapshot, Session } from './types.ts';
 
 const get = vi.fn<(path: string, token?: string) => Promise<unknown>>();
@@ -18,6 +19,7 @@ async function fresh() { localStorage.clear(); get.mockReset(); post.mockReset()
 async function remount() { unmount(); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; await import('./main.tsx'); }
 const session = (code: string): Session & { matchId: string; joinCode: string } => ({ matchId: `match-${code}`, participantId: `participant-${code}`, participantToken: `token-${code}`, joinCode: code });
 const snap = (code: string): MatchSnapshot => ({ matchId: `match-${code}`, joinCode: code, name: 'Test', phase: 'FleetSetup', turnNumber: 1, rulesProfileKey: 'custom', tableWidth: 1, tableDepth: 1, participants: [{ id: `participant-${code}`, displayName: 'Test', role: 'Owner', isReady: false, isConnected: true }], fleets: [], ships: [], orderStatuses: [], revealedOrders: [], movementResults: [], firingResults: [], ordnanceMarkers: [], matchLog: [], version: 1, pointsLimit: 0 });
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => { localStorage.clear(); get.mockReset(); post.mockReset(); readFeatures.mockReset(); readFeatures.mockResolvedValue({ starGrunt: false, dirtside: false }); vi.resetModules(); document.body.innerHTML = '<div id="app"></div>'; });
 afterEach(() => { unmount(); window.history.replaceState(null, '', '/'); document.body.innerHTML = ''; });
 

@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { warmAppModules } from './test/warmApp.ts';
 import type { MatchSnapshot, Session } from './types.ts';
 
 const get = vi.fn<(path: string, token?: string) => Promise<unknown>>();
@@ -110,6 +111,7 @@ beforeAll(async () => {
 
 // What every test starts from, whatever the test before it did: engines readable, and a hub with
 // nothing left over - a rejoin the last test held open would otherwise hold this test's link too.
+beforeAll(async () => { await warmAppModules(); }, 120_000);
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
   readFeatures.mockReset();
