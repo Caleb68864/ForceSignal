@@ -2787,3 +2787,8 @@ Workflow fix (PR `ci/concurrency-2026-12-14`): `concurrency` now cancels only su
 ## CI on draft PRs (2026-12-21)
 
 Decided by agent (owner may revisit): `verify.yml` no longer runs on draft pull requests (`ready_for_review` trigger plus a job-level draft guard), so pushing to a draft sends no failure emails; marking the PR ready runs CI once. Pushes to master are unchanged.
+
+## Test flakes (2026-12-21)
+
+Decided by agent (owner may revisit): DOM tests now wait up to 8 s (`asyncUtilTimeout`, `src/test/cleanup.ts`) and each test may take 20 s (`vitest.config.ts`), because lazy screens exceed the 1 s `findBy` default under load (seen in `main.reopenSetup`, `main.autoReveal`, `GroundFeedbackBar`). Proven 0 failures in 20 runs each of autoReveal and GroundFeedbackBar under 16 busy loops. Draft PR #37 (warm app modules) is superseded and closed.
+- Open: Menu/Help over a ground setup sheet loses unsaved sheet input; `useScrollRestore` stops recording after the first restore; specs 123, 132, 199 not run.
