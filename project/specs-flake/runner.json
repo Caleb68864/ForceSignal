@@ -1,0 +1,1 @@
+{"test_command": ["python3", "project/specs/run-tests.py"], "test_env": {}, "integration_paths": "src/ForceSignal.Web/src/test/ and src/ForceSignal.Web/src/main.*.test.tsx"}

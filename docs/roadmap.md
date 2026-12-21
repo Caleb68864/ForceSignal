@@ -2779,3 +2779,14 @@ here rather than under a heading of their own because they are the same kind of 
 ## Current Constraint
 
 ForceSignal remains a tabletop helper first. Match state is session-based, with browser snapshot export for recovery and after-action review. Durable online hosting is intentionally deferred.
+
+
+## CI failure audit 2026-12-14
+
+Runs since 2026-11-02 (`verify`): 16 failures, 0 cancelled (no concurrency group existed, so every superseded PR push ran to the end; 4 consecutive red runs on `luna/2026-12-07-redesign-p01`).
+- (a) real breaks fixed by the PR: bundle budget 145 kB (11-22, 12-08), `CA2026` JsonDocument.Parse analyzer errors in new tests (11-16, 12-08), `npm audit` new `ws` advisory (12-04, drift (d)), multi-device vitest (11-22).
+- (b) flaky, fixed: `main.autoReveal.test.tsx` raised an uncaught `window is not defined` from a lazy React render after jsdom teardown (12-09, all 1124 tests passed but the run errored); fixed by 3b4bc11 (test waits for the lazy play screen). 
+- (b) STILL FLAKY under load: `main.autoReveal.test.tsx` failed 7 of 20 isolated runs on a load-average-56 machine (`test_01` "Test timed out in 5000ms" while cold-importing `main.tsx` and its lazy chunks; the abandoned run then breaks `test_02`/`test_03`). `src/test/warmDom.tsx` warms React/jsdom but not the app module graph. Ready-to-run spec: `project/specs-flake/01-warm-app-modules.md` (warm every `lazy()` import of `main.tsx` in a `beforeAll` in all 16 `main.*.test.tsx`; no timeout raised). A Luna run was started and stopped by the owner's pause on Codex; its unaudited edits are on branch `wip/luna-warm-app-modules` (draft, not merged). Resume needs Codex, or the spec can be implemented by hand. Luna's unaudited edit also has a defect: `src/test/warmApp.test.ts` fails `tsc --noEmit` (TS2591, `node:fs/promises` without Node types; use Vite `?raw` imports or `import.meta.glob` with `as: 'raw'` instead). A second load-sensitive flake seen on the same run: `src/components/ground/GroundFeedbackBar.test.tsx` test_05 and test_13 (2 failures of 1286 with the machine at load average 50+), same class, check whether it needs the same warm-up. Acceptance: 20 isolated runs of `main.autoReveal.test.tsx` with 0 failures under similar load, plus the full web suite.
+- (b) e2e: `phoneLayout.spec.ts` ship-card tops (12-07) and scroll-restore poll (12-08), `fullThrustSeed.ts` hit the join rate limit (429, 12-08), `scripts/two-player-smoke.py` click timeout on master (11-09, twice). All later runs are green; no live recurrence since 12-09. If any returns: seed with distinct client ids instead of raising the rate limit, and wait on state, not time.
+- (e) none seen.
+Workflow fix (PR `ci/concurrency-2026-12-14`): `concurrency` now cancels only superseded pull-request runs; a push to the default branch gets its own group (run id) and is never cancelled. Added a `verify-` concurrency group (it had none).
