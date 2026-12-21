@@ -45,6 +45,6 @@ test('test_02_dirtside_back_closes_tables: back closes the Die tables sheet', as
   await page.goBack();
   await expect(page).toHaveURL(/#\/setup$/);
   await expect(page.getByRole('dialog', { name: 'Die tables' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Dirtside' })).toBeVisible();
+  await expect(page.locator('section.ground-board').getByText('Set the game up')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start a new game' })).toHaveCount(0);
 });
