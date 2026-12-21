@@ -2783,3 +2783,7 @@ Runs since 2026-11-02 (`verify`): 16 failures, 0 cancelled (no concurrency group
 - (b) e2e: `phoneLayout.spec.ts` ship-card tops (12-07) and scroll-restore poll (12-08), `fullThrustSeed.ts` hit the join rate limit (429, 12-08), `scripts/two-player-smoke.py` click timeout on master (11-09, twice). All later runs are green; no live recurrence since 12-09. If any returns: seed with distinct client ids instead of raising the rate limit, and wait on state, not time.
 - (e) none seen.
 Workflow fix (PR `ci/concurrency-2026-12-14`): `concurrency` now cancels only superseded pull-request runs; a push to the default branch gets its own group (run id) and is never cancelled. Added a `verify-` concurrency group (it had none).
+
+## CI on draft PRs (2026-12-21)
+
+Decided by agent (owner may revisit): `verify.yml` no longer runs on draft pull requests (`ready_for_review` trigger plus a job-level draft guard), so pushing to a draft sends no failure emails; marking the PR ready runs CI once. Pushes to master are unchanged.
