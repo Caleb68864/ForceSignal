@@ -12,14 +12,14 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const budget = {
-  // 108 (was 147): the ground views are lazy chunks since the post-redesign cleanup; the entry measured 107.2 kB.
-  entryKb: 108,
+  // 114 (was 147): the ground views are lazy chunks since the post-redesign cleanup; the entry measured 113.6 kB (107.2 before the 2026-12-21 vite update, which splits chunks differently).
+  entryKb: 114,
   // 164 (was 160) for the Phase 2 shell: Home, New game, Join and the game menu are lazy chunks (about 3 kB gzip) so the entry stays under 147.
   // 171 (was 164) for the Phase 3 setup board: SetupScreen, the board, the numbers, table, fleet and ship editor sheets are lazy chunks (about 6.3 kB gzip); the entry went down.
   // 195 (was 171) for the Phase 4 play screens: the play, orders, fire, ships and debrief screens and the map are lazy chunks (about 23 kB gzip more); the entry went down from 146.6 to 131.2.
   // 196 (was 195) for Phase 5: the ground menu and debrief are lazy chunks (about 4 kB gzip); the ground views stay in the entry (it is 137.3 of 147).
-  // 231 (was 196): StarGrunt and Dirtside views moved here from the entry (about 34 kB gzip).
-  lazyKb: 231,
+  // 222 (was 196): StarGrunt and Dirtside views moved here from the entry (about 25 kB gzip).
+  lazyKb: 222,
 };
 
 const dist = new URL('../dist/', import.meta.url).pathname;

@@ -24,7 +24,7 @@
 ## Cleanup queue (specs 100 to 199), status 2026-12-21
 
 Luna's 2026-12-14 output (specs 100-105, 110-112, 120, 121, 130, 131) was reviewed and repaired by Claude on 2026-12-21 and is landing as one PR from `luna/2026-12-10-cleanup`. All six parked web test failures were readiness races or lazy-load timing (fallback now awaited with `findBy`, `mountGame` waits for `data-screen`); the full suite passes (vitest 1369, .NET all green, tsc, eslint, `check:bundle`).
-- Spec 122 done by hand: entry chunk 137.3 -> 107.2 kB gzip (budget 108), lazy 230 kB (budget 231).
+- Spec 122 done by hand: entry chunk 137.3 -> 113.6 kB gzip (budget 114), lazy 221.1 kB (budget 222), measured after the vite security update.
 - Review fixes: restored `.stargrunt-roster-side.side-b` (built at runtime, `side-` is now a dynamic prefix in `cssClassesUsed.test.ts`); `groundBack.spec.ts` asserts the `StarGrunt game` region; `GroundSetupBoard` focuses Back only when a sheet opens, not on every re-render (typing in a sheet input no longer jumps focus).
 - Not done: 123 (e2e scroll/lazy), 132 (main test readiness), 199 (final gate); the e2e specs were not run (need the real API).
 - Open findings: (1) opening Menu or Help from a ground setup sheet replaces the sheet's hash entry and passes `sheet=null`, so unsaved numbers in the sheet are lost on close (`StarGruntView.tsx` ~269, `DirtsideView.tsx` ~190, `useHashRoute.openSheet`); (2) `useScrollRestore` stops recording scroll for good once `restored.current` is set (not reachable today because the view unmounts on leave).
