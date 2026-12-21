@@ -6,7 +6,9 @@ name: verify
 on:
   push:
     branches: [master]
+  # CI does not run on draft pull requests: push freely while drafting, mark ready to run once.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     # A bound, because the first run of this job with -IncludeDocker hung for thirty-nine minutes
     # and would have run for six hours: compose came up attached and sat streaming container logs.
