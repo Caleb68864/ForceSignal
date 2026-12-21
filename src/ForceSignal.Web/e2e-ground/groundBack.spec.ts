@@ -14,7 +14,7 @@ test('test_01_stargrunt_back_fallback_reload: back closes a sheet, a bad route f
   await page.goBack();
   await expect(page).toHaveURL(/#\/setup$/);
   await expect(page.getByRole('dialog', { name: 'Forces' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'StarGrunt setup' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'StarGrunt game' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start a new game' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Edit Forces' }).click();
@@ -26,7 +26,7 @@ test('test_01_stargrunt_back_fallback_reload: back closes a sheet, a bad route f
     window.location.hash = '#/setup/bogus';
   });
   await expect(page).toHaveURL(/#\/setup$/);
-  await expect(page.getByRole('region', { name: 'StarGrunt setup' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'StarGrunt game' })).toBeVisible();
 
   await page.evaluate(() => {
     window.location.hash = '#/setup/tables';

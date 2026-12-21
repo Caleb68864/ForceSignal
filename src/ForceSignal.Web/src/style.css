@@ -3404,6 +3404,10 @@ html {
   border-left: 3px solid var(--line-hot);
 }
 
+.stargrunt-roster-side.side-b {
+  border-left-color: var(--amber);
+}
+
 .stargrunt-unit.activating {
   border-width: 2px;
   border-color: var(--amber);

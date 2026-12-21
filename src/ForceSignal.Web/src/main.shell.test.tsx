@@ -165,6 +165,7 @@ async function mountGame(phase = 'FleetSetup', battleOver = false) {
   if (phase === 'FleetSetup') await screen.findByLabelText('Setup board');
   await screen.findByTestId('app-header');
   await waitFor(() => expect(window.location.hash).toBe(battleOver ? '#/debrief' : phase === 'FleetSetup' ? '#/setup' : '#/play'));
+  await waitFor(() => expect(document.querySelector('main')?.getAttribute('data-screen')).toBe(battleOver ? 'debrief' : phase === 'FleetSetup' ? 'setup' : 'play'));
 }
 function button(name: string) { return screen.getByText(name, { selector: 'button' }); }
 function openMenu() { fireEvent.click(button('Menu')); }

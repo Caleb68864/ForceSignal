@@ -26,7 +26,8 @@ function listFiles(path: string, predicate: (name: string) => boolean): string[]
 }
 
 // GroundSetupBoard builds this family from each card's tone value.
-const dynamicPrefixes = ['tone-'];
+// side-a / side-b are built at runtime in StarGruntView (`side-${...}`).
+const dynamicPrefixes = ['tone-', 'side-'];
 const cssFiles = listFiles('.', (name) => name.endsWith('.css'));
 const sourceFiles = listFiles('.', (name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name));
 sourceFiles.push('../index.html');
