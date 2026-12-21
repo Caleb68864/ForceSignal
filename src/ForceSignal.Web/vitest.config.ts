@@ -21,6 +21,7 @@ export default defineConfig({
     // Warms React, testing-library's queries and jsdom in each DOM file before its first test, under
     // a budget of its own, so that cold start is not charged to whichever test happens to be first.
     // See src/test/warmDom.tsx.
-    setupFiles: ['src/test/warmDom.tsx'],
+    // Unmount rendered trees after each test so effects cannot outlive the test.
+    setupFiles: ['src/test/warmDom.tsx', 'src/test/cleanup.ts'],
   },
 });

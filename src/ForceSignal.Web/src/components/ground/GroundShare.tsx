@@ -13,7 +13,15 @@ const linkWords: Record<GroundLinkState, string> = {
  * The game code, for opening this game on a second device at the table, and whether this device is
  * following changes made on the others.
  */
-export function GroundShare({ game, link, joinCode }: { game: GameHandle; link: GroundLinkState; joinCode?: string | null }) {
+export function GroundShare({
+  game,
+  link,
+  joinCode,
+}: {
+  game: GameHandle;
+  link: GroundLinkState;
+  joinCode?: string | null;
+}) {
   const codeRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -52,30 +60,54 @@ export function GroundShare({ game, link, joinCode }: { game: GameHandle; link: 
   return (
     <div className="card-module" aria-label="Other devices">
       <span className="label module-title">Other devices</span>
-      <p className="constraint-line" role="status">{linkWords[link]}</p>
-      {joinCode ? <p>Room code: <code className="game-code room-code">{joinCode}</code></p> : null}
+      <p className="constraint-line" role="status">
+        {linkWords[link]}
+      </p>
+      {joinCode ? (
+        <p>
+          Room code: <code className="game-code room-code">{joinCode}</code>
+        </p>
+      ) : null}
       {open ? (
         <>
           <p className="privacy">
-            Paste this code into Join a Game on another device at the table. Whoever holds it can play
-            this game from there, so share it only with the people playing.
+            Paste this code into Join a Game on another device at the table. Whoever holds it can play this game from
+            there, so share it only with the people playing.
           </p>
-          <code className="game-code" ref={codeRef}>{code}</code>
+          <code className="game-code" ref={codeRef}>
+            {code}
+          </code>
           <div className="quick-actions">
-            <button className="ghost" type="button" onClick={() => void copy()}>Copy Game Code</button>
-            <button className="ghost" type="button" onClick={() => setOpen(false)}>Hide Game Code</button>
+            <button className="ghost" type="button" onClick={() => void copy()}>
+              Copy Game Code
+            </button>
+            <button className="ghost" type="button" onClick={() => setOpen(false)}>
+              Hide Game Code
+            </button>
             {note ? <small aria-live="polite">{note}</small> : null}
           </div>
         </>
       ) : (
-        <button className="ghost" type="button" onClick={() => setOpen(true)}>Show Game Code</button>
+        <button className="ghost" type="button" onClick={() => setOpen(true)}>
+          Show Game Code
+        </button>
       )}
     </div>
   );
 }
 
 /** Opens a game started on another device, from its game code. */
-export function GroundJoin({ busy, onJoin, onJoinByCode, onTextChange }: { busy: boolean; onJoin: (game: GameHandle) => void; onJoinByCode?: (code: string) => void; onTextChange?: (text: string) => void }) {
+export function GroundJoin({
+  busy,
+  onJoin,
+  onJoinByCode,
+  onTextChange,
+}: {
+  busy: boolean;
+  onJoin: (game: GameHandle) => void;
+  onJoinByCode?: (code: string) => void;
+  onTextChange?: (text: string) => void;
+}) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -101,14 +133,25 @@ export function GroundJoin({ busy, onJoin, onJoinByCode, onTextChange }: { busy:
       <p className="privacy">Started on another device? Paste its game code to play it here too.</p>
       <label>
         Game code
-        <input value={text} autoComplete="off" spellCheck={false} onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          onTextChange?.(next);
-        }} />
+        <input
+          value={text}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+            onTextChange?.(next);
+          }}
+        />
       </label>
-      <button type="button" disabled={busy || text.trim() === ''} onClick={join}>Join Game</button>
-      {problem ? <p className="constraint-line" role="alert">{problem}</p> : null}
+      <button type="button" disabled={busy || text.trim() === ''} onClick={join}>
+        Join Game
+      </button>
+      {problem ? (
+        <p className="constraint-line" role="alert">
+          {problem}
+        </p>
+      ) : null}
     </div>
   );
 }

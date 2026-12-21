@@ -2,7 +2,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirtsideGameKey } from '../../constants.ts';
-import type { DirtsideAssaultState, DirtsideElementState, DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
+import type {
+  DirtsideAssaultState,
+  DirtsideElementState,
+  DirtsidePlatoonState,
+  DirtsideSnapshot,
+  GameHandle,
+} from '../../types.ts';
 import { DirtsideView } from './DirtsideView.tsx';
 
 const mocks = vi.hoisted(() => ({
@@ -57,7 +63,13 @@ function element(id: string, name: string, extra: Partial<DirtsideElementState> 
   };
 }
 
-function platoon(id: string, name: string, side: string, elements: DirtsideElementState[], extra: Partial<DirtsidePlatoonState> = {}): DirtsidePlatoonState {
+function platoon(
+  id: string,
+  name: string,
+  side: string,
+  elements: DirtsideElementState[],
+  extra: Partial<DirtsidePlatoonState> = {},
+): DirtsidePlatoonState {
   return {
     id,
     name,
@@ -77,14 +89,10 @@ function platoon(id: string, name: string, side: string, elements: DirtsideEleme
   };
 }
 
-const alpha = platoon('alpha', 'Alpha Troop', 'blue', [
-  element('alpha-1', 'Tank 1'),
-  element('alpha-2', 'Tank 2'),
-], { hasActivated: true });
-const bravo = platoon('bravo', 'Bravo Troop', 'red', [
-  element('bravo-1', 'Gun 1'),
-  element('bravo-2', 'Gun 2'),
-]);
+const alpha = platoon('alpha', 'Alpha Troop', 'blue', [element('alpha-1', 'Tank 1'), element('alpha-2', 'Tank 2')], {
+  hasActivated: true,
+});
+const bravo = platoon('bravo', 'Bravo Troop', 'red', [element('bravo-1', 'Gun 1'), element('bravo-2', 'Gun 2')]);
 
 function snapshotWith(overrides: Partial<DirtsideSnapshot> = {}): DirtsideSnapshot {
   return {
@@ -166,7 +174,9 @@ describe('Dirtside close assault, keyboard focus', () => {
   });
 
   it('test_02_stand_hands_focus_to_the_panel', async () => {
-    mocks.standAgainstAssault.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingRound', { defenderElementIds: ['bravo-2'] }) }));
+    mocks.standAgainstAssault.mockResolvedValue(
+      snapshotWith({ assault: assaultAt('AwaitingRound', { defenderElementIds: ['bravo-2'] }) }),
+    );
     await open(snapshotWith({ assault: assaultAt('AwaitingDefender') }));
     fireEvent.click(screen.getByLabelText('Gun 2'));
     const stand = focusOn(screen.getByRole('button', { name: 'Stand' }));
@@ -194,7 +204,9 @@ describe('Dirtside close assault, keyboard focus', () => {
   });
 
   it('test_05_follow_through_hands_focus_to_the_panel', async () => {
-    mocks.followThrough.mockResolvedValue(snapshotWith({ assault: null, canEndActivation: true, whyActivationCannotEnd: null }));
+    mocks.followThrough.mockResolvedValue(
+      snapshotWith({ assault: null, canEndActivation: true, whyActivationCannotEnd: null }),
+    );
     await open(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }));
     const follow = focusOn(screen.getByRole('button', { name: 'Follow Through' }));
     fireEvent.click(follow);
@@ -219,7 +231,14 @@ describe('Dirtside close assault, keyboard focus', () => {
   it('test_08_does_not_take_focus_from_a_control_outside_the_panel', async () => {
     mocks.fightAssaultRound.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingAftermath') }));
     await open(snapshotWith({ assault: assaultAt('AwaitingRound') }));
-    const outside = screen.getAllByRole('button').find((button) => !panel().contains(button) && !(button as HTMLButtonElement).disabled && button.getAttribute('aria-label') !== 'Dismiss message');
+    const outside = screen
+      .getAllByRole('button')
+      .find(
+        (button) =>
+          !panel().contains(button) &&
+          !(button as HTMLButtonElement).disabled &&
+          button.getAttribute('aria-label') !== 'Dismiss message',
+      );
     expect(outside).toBeTruthy();
     if (!outside) {
       throw new Error('Expected an enabled button outside the assault panel.');

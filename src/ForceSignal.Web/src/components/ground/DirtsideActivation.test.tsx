@@ -12,23 +12,61 @@ vi.mock('../../lib/dirtsideApi.ts', () => mocks);
 const handle: GameHandle = { gameId: 'game-activation', token: 'invented-test-token' };
 function makeSnapshot(options: { kind?: string; activated?: boolean; opportunity?: boolean } = {}): DirtsideSnapshot {
   const element = {
-    id: 'blue-1', name: 'Blue Vehicle', isDestroyed: false, isDamaged: false, isSystemsDown: false,
-    movedOverHalf: false, areaDefenceSensorsLive: false, movement: 7, hasChosen: false, hasMoved: false,
-    hasTakenCombatAction: false, hasStoodDown: false, weapons: ['Invented Weapon'],
-    canRecoverSystems: false, canIntercept: false,
+    id: 'blue-1',
+    name: 'Blue Vehicle',
+    isDestroyed: false,
+    isDamaged: false,
+    isSystemsDown: false,
+    movedOverHalf: false,
+    areaDefenceSensorsLive: false,
+    movement: 7,
+    hasChosen: false,
+    hasMoved: false,
+    hasTakenCombatAction: false,
+    hasStoodDown: false,
+    weapons: ['Invented Weapon'],
+    canRecoverSystems: false,
+    canIntercept: false,
   };
   const blue = {
-    id: 'blue', name: 'Blue Platoon', side: 'blue', kind: options.kind ?? 'Armour', isCybertank: false,
-    confidence: 'Confident', isUnderFire: false, isDisorganised: false, hasActivated: Boolean(options.activated),
-    canActivate: !options.activated, elements: [element],
+    id: 'blue',
+    name: 'Blue Platoon',
+    side: 'blue',
+    kind: options.kind ?? 'Armour',
+    isCybertank: false,
+    confidence: 'Confident',
+    isUnderFire: false,
+    isDisorganised: false,
+    hasActivated: Boolean(options.activated),
+    canActivate: !options.activated,
+    elements: [element],
   };
-  const red = { ...blue, id: 'red', name: 'Red Platoon', side: 'red', hasActivated: false, canActivate: true, elements: [{ ...element, id: 'red-1', name: 'Red Vehicle' }] };
+  const red = {
+    ...blue,
+    id: 'red',
+    name: 'Red Platoon',
+    side: 'red',
+    hasActivated: false,
+    canActivate: true,
+    elements: [{ ...element, id: 'red-1', name: 'Red Vehicle' }],
+  };
   return {
-    gameId: handle.gameId, name: 'Invented Test Game', turnNumber: 1, phase: options.activated ? 'Activating' : 'Activations',
-    sides: ['blue', 'red'], activeSide: 'blue', activatingUnitId: options.activated ? 'blue' : null,
-    elementsStillToChoose: options.activated ? ['blue-1'] : [], canEndActivation: false,
-    whyActivationCannotEnd: 'Invented test refusal.', units: [blue, red], log: [], version: 1,
-    ...(options.opportunity ? { opportunityWindow: { moverUnitId: 'blue', moverElementId: 'blue-1', yetToAnswer: ['red'] } } : {}),
+    gameId: handle.gameId,
+    name: 'Invented Test Game',
+    turnNumber: 1,
+    phase: options.activated ? 'Activating' : 'Activations',
+    sides: ['blue', 'red'],
+    activeSide: 'blue',
+    activatingUnitId: options.activated ? 'blue' : null,
+    elementsStillToChoose: options.activated ? ['blue-1'] : [],
+    canEndActivation: false,
+    whyActivationCannotEnd: 'Invented test refusal.',
+    units: [blue, red],
+    log: [],
+    version: 1,
+    ...(options.opportunity
+      ? { opportunityWindow: { moverUnitId: 'blue', moverElementId: 'blue-1', yetToAnswer: ['red'] } }
+      : {}),
   } as DirtsideSnapshot;
 }
 async function open(options: { kind?: string; activated?: boolean; opportunity?: boolean } = {}) {
@@ -39,8 +77,15 @@ async function open(options: { kind?: string; activated?: boolean; opportunity?:
 }
 
 describe('Dirtside activation screen', () => {
-  beforeEach(() => { localStorage.clear(); mocks.readGame.mockReset(); mocks.fire.mockReset(); });
-  afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
+  beforeEach(() => {
+    localStorage.clear();
+    mocks.readGame.mockReset();
+    mocks.fire.mockReset();
+  });
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
 
   it('test_01_an_activated_platoon_shows_the_activation_screen_and_the_waiting_line', async () => {
     await open({ activated: true });
@@ -123,9 +168,9 @@ describe('Dirtside activation screen', () => {
     await open({ activated: true });
     expect(screen.getByRole('tab', { name: 'Platoons' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('Blue Platoon')).toBeTruthy();
-    expect(screen.queryByText('This game\'s numbers')).toBeNull();
+    expect(screen.queryByText("This game's numbers")).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Numbers' }));
-    expect(screen.getByText('This game\'s numbers')).toBeTruthy();
+    expect(screen.getByText("This game's numbers")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Activate Blue Platoon' })).toBeNull();
   });
 

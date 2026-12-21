@@ -2,7 +2,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirtsideGameKey } from '../../constants.ts';
-import type { DirtsideAssaultState, DirtsideElementState, DirtsidePlatoonState, DirtsideSnapshot, GameHandle } from '../../types.ts';
+import type {
+  DirtsideAssaultState,
+  DirtsideElementState,
+  DirtsidePlatoonState,
+  DirtsideSnapshot,
+  GameHandle,
+} from '../../types.ts';
 import { DirtsideView } from './DirtsideView.tsx';
 
 const mocks = vi.hoisted(() => ({
@@ -57,7 +63,13 @@ function element(id: string, name: string, extra: Partial<DirtsideElementState> 
   };
 }
 
-function platoon(id: string, name: string, side: string, elements: DirtsideElementState[], extra: Partial<DirtsidePlatoonState> = {}): DirtsidePlatoonState {
+function platoon(
+  id: string,
+  name: string,
+  side: string,
+  elements: DirtsideElementState[],
+  extra: Partial<DirtsidePlatoonState> = {},
+): DirtsidePlatoonState {
   return {
     id,
     name,
@@ -77,14 +89,10 @@ function platoon(id: string, name: string, side: string, elements: DirtsideEleme
   };
 }
 
-const alpha = platoon('alpha', 'Alpha Troop', 'blue', [
-  element('alpha-1', 'Tank 1'),
-  element('alpha-2', 'Tank 2'),
-], { hasActivated: true });
-const bravo = platoon('bravo', 'Bravo Troop', 'red', [
-  element('bravo-1', 'Gun 1'),
-  element('bravo-2', 'Gun 2'),
-]);
+const alpha = platoon('alpha', 'Alpha Troop', 'blue', [element('alpha-1', 'Tank 1'), element('alpha-2', 'Tank 2')], {
+  hasActivated: true,
+});
+const bravo = platoon('bravo', 'Bravo Troop', 'red', [element('bravo-1', 'Gun 1'), element('bravo-2', 'Gun 2')]);
 
 function snapshotWith(overrides: Partial<DirtsideSnapshot> = {}): DirtsideSnapshot {
   return {
@@ -171,13 +179,15 @@ describe('Dirtside close assault', () => {
     fireEvent.click(screen.getByLabelText('Specials count'));
     fireEvent.click(launch);
 
-    await waitFor(() => expect(mocks.launchAssault).toHaveBeenCalledWith(handle, {
-      targetUnitId: 'bravo',
-      elementIds: ['alpha-1', 'alpha-2'],
-      threatLevel: 2,
-      validity: { colours: 'Red', valueScale: 'Halved', specialsCount: false, isIneffective: false },
-      handToHandValidity: null,
-    }));
+    await waitFor(() =>
+      expect(mocks.launchAssault).toHaveBeenCalledWith(handle, {
+        targetUnitId: 'bravo',
+        elementIds: ['alpha-1', 'alpha-2'],
+        threatLevel: 2,
+        validity: { colours: 'Red', valueScale: 'Halved', specialsCount: false, isIneffective: false },
+        handToHandValidity: null,
+      }),
+    );
     expect((await screen.findAllByText('Alpha Troop went in.')).length).toBeGreaterThan(0);
   });
 
@@ -190,8 +200,20 @@ describe('Dirtside close assault', () => {
   });
 
   it('highlights End Turn once every platoon has gone, and switches off what does not apply (playtest M9)', async () => {
-    const done = (unit: typeof alpha) => ({ ...unit, hasActivated: true, canActivate: false, whyItCannotActivate: 'It has already gone.' });
-    await open(snapshotWith({ phase: 'Activating', activatingUnitId: null, activeSide: 'blue', units: [done(alpha), done(bravo)] }));
+    const done = (unit: typeof alpha) => ({
+      ...unit,
+      hasActivated: true,
+      canActivate: false,
+      whyItCannotActivate: 'It has already gone.',
+    });
+    await open(
+      snapshotWith({
+        phase: 'Activating',
+        activatingUnitId: null,
+        activeSide: 'blue',
+        units: [done(alpha), done(bravo)],
+      }),
+    );
 
     const button = (name: string) => screen.getByText(name, { selector: 'button' }) as HTMLButtonElement;
     expect(screen.getByLabelText('What to do next').textContent).toContain('Every platoon has gone. End Turn.');
@@ -203,8 +225,17 @@ describe('Dirtside close assault', () => {
 
   it('carries the command to press now in the banner, under the thumb (design suggestion 1)', async () => {
     const done = (unit: typeof alpha) => ({ ...unit, hasActivated: true, canActivate: false });
-    mocks.endTurn.mockResolvedValue(snapshotWith({ phase: 'TurnEnded', activatingUnitId: null, units: [done(alpha), done(bravo)] }));
-    await open(snapshotWith({ phase: 'Activating', activatingUnitId: null, activeSide: 'blue', units: [done(alpha), done(bravo)] }));
+    mocks.endTurn.mockResolvedValue(
+      snapshotWith({ phase: 'TurnEnded', activatingUnitId: null, units: [done(alpha), done(bravo)] }),
+    );
+    await open(
+      snapshotWith({
+        phase: 'Activating',
+        activatingUnitId: null,
+        activeSide: 'blue',
+        units: [done(alpha), done(bravo)],
+      }),
+    );
 
     const banner = within(screen.getByLabelText('What to do next'));
     fireEvent.click(banner.getByText('Next: End Turn', { selector: 'button' }));
@@ -214,10 +245,21 @@ describe('Dirtside close assault', () => {
 
   it('tells a side with nothing it can activate to pass, and highlights its Pass', async () => {
     const done = { ...alpha, hasActivated: true, canActivate: false };
-    await open(snapshotWith({ phase: 'Activating', activatingUnitId: null, activeSide: 'blue', units: [done, { ...bravo, canActivate: false }] }));
+    await open(
+      snapshotWith({
+        phase: 'Activating',
+        activatingUnitId: null,
+        activeSide: 'blue',
+        units: [done, { ...bravo, canActivate: false }],
+      }),
+    );
 
-    expect(screen.getByLabelText('What to do next').textContent).toContain('blue has nothing it can activate now: press blue passes.');
-    expect((screen.getByText('blue Passes', { selector: 'button' }) as HTMLButtonElement).className).not.toContain('ghost');
+    expect(screen.getByLabelText('What to do next').textContent).toContain(
+      'blue has nothing it can activate now: press blue passes.',
+    );
+    expect((screen.getByText('blue Passes', { selector: 'button' }) as HTMLButtonElement).className).not.toContain(
+      'ghost',
+    );
   });
 
   it('sends a separate hand-to-hand validity only when asked to', async () => {
@@ -229,17 +271,24 @@ describe('Dirtside close assault', () => {
     fireEvent.change(screen.getByLabelText('Hand-to-hand colours'), { target: { value: 'Green' } });
     fireEvent.click(screen.getByRole('button', { name: 'Launch Assault' }));
 
-    await waitFor(() => expect(mocks.launchAssault).toHaveBeenCalledWith(handle, expect.objectContaining({
-      elementIds: ['alpha-1'],
-      validity: plainValidity,
-      handToHandValidity: { ...plainValidity, colours: 'Green' },
-    })));
+    await waitFor(() =>
+      expect(mocks.launchAssault).toHaveBeenCalledWith(
+        handle,
+        expect.objectContaining({
+          elementIds: ['alpha-1'],
+          validity: plainValidity,
+          handToHandValidity: { ...plainValidity, colours: 'Green' },
+        }),
+      ),
+    );
   });
 
   it('lets the defender stand with its own elements and threat', async () => {
-    mocks.standAgainstAssault.mockResolvedValue(snapshotWith({
-      assault: assaultAt('AwaitingRound', { defenderElementIds: ['bravo-2'] }),
-    }));
+    mocks.standAgainstAssault.mockResolvedValue(
+      snapshotWith({
+        assault: assaultAt('AwaitingRound', { defenderElementIds: ['bravo-2'] }),
+      }),
+    );
     await open(snapshotWith({ assault: assaultAt('AwaitingDefender') }), 'Assault');
 
     expect(screen.queryByRole('button', { name: 'Launch Assault' })).toBeNull();
@@ -249,20 +298,27 @@ describe('Dirtside close assault', () => {
     fireEvent.change(screen.getByLabelText('Threat level'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Stand' }));
 
-    await waitFor(() => expect(mocks.standAgainstAssault).toHaveBeenCalledWith(handle, {
-      elementIds: ['bravo-2'],
-      threatLevel: 3,
-      validity: plainValidity,
-      handToHandValidity: null,
-    }));
+    await waitFor(() =>
+      expect(mocks.standAgainstAssault).toHaveBeenCalledWith(handle, {
+        elementIds: ['bravo-2'],
+        threatLevel: 3,
+        validity: plainValidity,
+        handToHandValidity: null,
+      }),
+    );
     expect(await screen.findByRole('button', { name: 'Fight Round 1' })).toBeTruthy();
   });
 
   it('fights the round the assault is waiting on', async () => {
-    mocks.fightAssaultRound.mockResolvedValue(snapshotWith({
-      assault: assaultAt('AwaitingAftermath', { attackerElementIds: ['alpha-2'], defenderElementIds: ['bravo-1'] }),
-    }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingRound', { round: 2, defenderElementIds: ['bravo-1'] }) }), 'Assault');
+    mocks.fightAssaultRound.mockResolvedValue(
+      snapshotWith({
+        assault: assaultAt('AwaitingAftermath', { attackerElementIds: ['alpha-2'], defenderElementIds: ['bravo-1'] }),
+      }),
+    );
+    await open(
+      snapshotWith({ assault: assaultAt('AwaitingRound', { round: 2, defenderElementIds: ['bravo-1'] }) }),
+      'Assault',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Fight Round 2' }));
 
@@ -274,21 +330,28 @@ describe('Dirtside close assault', () => {
 
   it('resolves the aftermath with both casualty threats', async () => {
     mocks.resolveAssaultAftermath.mockResolvedValue(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }));
-    await open(snapshotWith({ assault: assaultAt('AwaitingAftermath', { defenderElementIds: ['bravo-1'] }) }), 'Assault');
+    await open(
+      snapshotWith({ assault: assaultAt('AwaitingAftermath', { defenderElementIds: ['bravo-1'] }) }),
+      'Assault',
+    );
 
     fireEvent.change(screen.getByLabelText('Light casualty threat'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Heavy casualty threat'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Resolve Aftermath' }));
 
-    await waitFor(() => expect(mocks.resolveAssaultAftermath).toHaveBeenCalledWith(handle, {
-      lightCasualtyThreat: 1,
-      heavyCasualtyThreat: 4,
-    }));
+    await waitFor(() =>
+      expect(mocks.resolveAssaultAftermath).toHaveBeenCalledWith(handle, {
+        lightCasualtyThreat: 1,
+        heavyCasualtyThreat: 4,
+      }),
+    );
     expect(await screen.findByRole('button', { name: 'Follow Through' })).toBeTruthy();
   });
 
   it('follows through with a threat, and says that ending the activation declines it', async () => {
-    mocks.followThrough.mockResolvedValue(snapshotWith({ assault: null, canEndActivation: true, whyActivationCannotEnd: null }));
+    mocks.followThrough.mockResolvedValue(
+      snapshotWith({ assault: null, canEndActivation: true, whyActivationCannotEnd: null }),
+    );
     await open(snapshotWith({ assault: assaultAt('AwaitingFollowThrough') }), 'Assault');
 
     expect(screen.getByText(/End Activation declines/)).toBeTruthy();
@@ -311,7 +374,11 @@ describe('Dirtside systems-down recovery', () => {
   afterEach(cleanup);
 
   it('tries to recover an element the game says can try', async () => {
-    const down = element('alpha-1', 'Tank 1', { isSystemsDown: true, canRecoverSystems: true, whyItCannotRecoverSystems: null });
+    const down = element('alpha-1', 'Tank 1', {
+      isSystemsDown: true,
+      canRecoverSystems: true,
+      whyItCannotRecoverSystems: null,
+    });
     const recovered = snapshotWith({ log: ['Tank 1 got its systems back.'] });
     mocks.recoverSystems.mockResolvedValue(recovered);
     await open(snapshotWith({ units: [{ ...alpha, elements: [down, alpha.elements[1]] }, bravo] }));
@@ -324,9 +391,13 @@ describe('Dirtside systems-down recovery', () => {
     expect((await screen.findAllByText('Tank 1 got its systems back.')).length).toBeGreaterThan(0);
   });
 
-  it('is disabled with the game\'s reason when it cannot', async () => {
+  it("is disabled with the game's reason when it cannot", async () => {
     const reason = 'Tank 1 lost its systems this activation; it can try next time it is activated.';
-    const down = element('alpha-1', 'Tank 1', { isSystemsDown: true, canRecoverSystems: false, whyItCannotRecoverSystems: reason });
+    const down = element('alpha-1', 'Tank 1', {
+      isSystemsDown: true,
+      canRecoverSystems: false,
+      whyItCannotRecoverSystems: reason,
+    });
     await open(snapshotWith({ units: [{ ...alpha, elements: [down, alpha.elements[1]] }, bravo] }));
 
     const button = screen.getByRole('button', { name: 'Recover systems on Tank 1' }) as HTMLButtonElement;
@@ -355,11 +426,16 @@ describe('Dirtside fire-and-move declaration', () => {
     fireEvent.click(screen.getByLabelText('Will move over half its movement after firing'));
     fireEvent.click(screen.getByRole('button', { name: 'Fire' }));
 
-    await waitFor(() => expect(mocks.fire).toHaveBeenCalledWith(handle, expect.objectContaining({
-      elementId: 'alpha-1',
-      targetUnitId: 'bravo',
-      willMoveOverHalf: true,
-    })));
+    await waitFor(() =>
+      expect(mocks.fire).toHaveBeenCalledWith(
+        handle,
+        expect.objectContaining({
+          elementId: 'alpha-1',
+          targetUnitId: 'bravo',
+          willMoveOverHalf: true,
+        }),
+      ),
+    );
   });
 
   it('marks an immobilised element and will not offer it a move', async () => {
@@ -432,7 +508,9 @@ describe('Dirtside add-platoon card numbers', () => {
     const sent = mocks.addPlatoon.mock.calls[0][1];
     expect(sent.qualityDie).toBe('D10');
     expect(sent.leadershipValue).toBe(4);
-    expect(sent.elements[0]).toEqual(expect.objectContaining({ hasBackupSystems: true, assaultChits: 3, killThreshold: 6 }));
+    expect(sent.elements[0]).toEqual(
+      expect.objectContaining({ hasBackupSystems: true, assaultChits: 3, killThreshold: 6 }),
+    );
   });
 
   it('offers the Leadership Values this game entered, and no others', async () => {
@@ -519,7 +597,9 @@ describe('Dirtside opportunity fire', () => {
     fireEvent.click(seen.getByLabelText('Bravo Troop'));
     fireEvent.click(screen.getByRole('button', { name: `Move ${alpha.elements[0].name}` }));
 
-    await waitFor(() => expect(mocks.moveElement).toHaveBeenCalledWith(expect.anything(), alpha.elements[0].id, false, ['bravo']));
+    await waitFor(() =>
+      expect(mocks.moveElement).toHaveBeenCalledWith(expect.anything(), alpha.elements[0].id, false, ['bravo']),
+    );
     await waitFor(() => expect((seen.getByLabelText('Bravo Troop') as HTMLInputElement).checked).toBe(false));
   });
 
@@ -529,7 +609,9 @@ describe('Dirtside opportunity fire', () => {
 
     fireEvent.click(screen.getByRole('button', { name: `Move ${alpha.elements[0].name}` }));
 
-    await waitFor(() => expect(mocks.moveElement).toHaveBeenCalledWith(expect.anything(), alpha.elements[0].id, false, []));
+    await waitFor(() =>
+      expect(mocks.moveElement).toHaveBeenCalledWith(expect.anything(), alpha.elements[0].id, false, []),
+    );
   });
 
   it('offers an open window to each platoon yet to answer', async () => {
@@ -591,9 +673,13 @@ describe('Dirtside nerve panel', () => {
     await waitFor(() => expect(mocks.takeConfidenceTest).toHaveBeenCalledWith(expect.anything(), 'alpha', 0));
   });
 
-  it('holds the reaction test shut with the server\'s own words until one is owed', async () => {
+  it("holds the reaction test shut with the server's own words until one is owed", async () => {
     const refused = snapshotWith();
-    refused.units = refused.units.map((unit) => ({ ...unit, canTakeReactionTest: false, whyItCannotTakeReactionTest: 'Nothing to steel itself for.' }));
+    refused.units = refused.units.map((unit) => ({
+      ...unit,
+      canTakeReactionTest: false,
+      whyItCannotTakeReactionTest: 'Nothing to steel itself for.',
+    }));
     await open(refused);
 
     const nerve = within(screen.getByLabelText('Nerve'));
@@ -647,7 +733,12 @@ describe('Dirtside validity-card editor', () => {
 
     const weapon = (await added()).elements[0].weapons[0];
     expect(weapon.close).toEqual({ colours: 'Red', valueScale: 'Doubled', specialsCount: true, isIneffective: false });
-    expect(weapon.medium).toEqual({ colours: 'Yellow', valueScale: 'Halved', specialsCount: false, isIneffective: false });
+    expect(weapon.medium).toEqual({
+      colours: 'Yellow',
+      valueScale: 'Halved',
+      specialsCount: false,
+      isIneffective: false,
+    });
     expect(weapon.long).toEqual({ colours: 'All', valueScale: 'FaceValue', specialsCount: true, isIneffective: true });
   });
 
@@ -704,7 +795,7 @@ describe('Dirtside validity-card editor', () => {
     expect(elements[0].weapons).toEqual([]);
   });
 
-  it('opens on no number off anybody\'s card', async () => {
+  it("opens on no number off anybody's card", async () => {
     mocks.addPlatoon.mockResolvedValue(snapshotWith());
     await open(snapshotWith({ turnNumber: 0, phase: 'Setup', activatingUnitId: null, units: [] }));
 
@@ -716,7 +807,7 @@ describe('Dirtside validity-card editor', () => {
   });
 });
 
-describe('the game\'s own numbers once play begins (second playtest pass)', () => {
+describe("the game's own numbers once play begins (second playtest pass)", () => {
   afterEach(cleanup);
 
   it('folds them away, saying how many are guessed or missing, and leaves them open before the first turn', async () => {

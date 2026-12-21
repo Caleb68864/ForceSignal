@@ -55,4 +55,37 @@ describe('screen helpers', () => {
     expect(resolveRoute('play', '#/play/fleet/ship/abc')).toEqual(['play']);
     expect(resolveRoute('debrief', '#/play/fleet/ship/abc')).toEqual(['debrief']);
   });
+  it('test_01_stargrunt_setup_sheets_are_the_readme_list', () => {
+    expect(sheetsFor('setup', 'stargrunt')).toEqual(['menu', 'help', 'numbers', 'forces', 'device']);
+  });
+  it('test_02_dirtside_setup_sheets_are_the_readme_list', () => {
+    expect(sheetsFor('setup', 'dirtside')).toEqual(['menu', 'help', 'numbers', 'tables', 'chitpot', 'forces', 'device']);
+  });
+  it('test_03_null_and_fullthrust_keep_the_old_setup_sheets', () => {
+    const oldSheets = ['menu', 'help', 'numbers', 'table', 'fleet'];
+    expect(sheetsFor('setup')).toEqual(oldSheets);
+    expect(sheetsFor('setup', null)).toEqual(oldSheets);
+    expect(sheetsFor('setup', 'fullthrust')).toEqual(oldSheets);
+  });
+  it('test_04_a_ground_sheet_resolves_under_its_own_system', () => {
+    expect(resolveRoute('setup', '#/setup/forces', 'stargrunt')).toEqual(['setup', 'forces']);
+    expect(resolveRoute('setup', '#/setup/tables', 'dirtside')).toEqual(['setup', 'tables']);
+  });
+  it('test_05_a_sheet_of_another_system_falls_back_to_the_root', () => {
+    expect(resolveRoute('setup', '#/setup/tables', 'stargrunt')).toEqual(['setup']);
+    expect(resolveRoute('setup', '#/setup/fleet', 'dirtside')).toEqual(['setup']);
+    expect(resolveRoute('setup', '#/setup/numbers/x')).toEqual(['setup']);
+  });
+  it('test_06_the_ship_path_is_full_thrust_only', () => {
+    const hash = '#/setup/fleet/ship/abc';
+    expect(resolveRoute('setup', hash, 'fullthrust')).toEqual(['setup', 'fleet', 'ship', 'abc']);
+    expect(resolveRoute('setup', hash, null)).toEqual(['setup', 'fleet', 'ship', 'abc']);
+    expect(resolveRoute('setup', hash, 'dirtside')).toEqual(['setup']);
+  });
+  it('test_07_play_and_debrief_ignore_the_system', () => {
+    expect(sheetsFor('play', 'stargrunt')).toEqual(sheetsFor('play'));
+    expect(sheetsFor('debrief', 'dirtside')).toEqual(sheetsFor('debrief'));
+    expect(resolveRoute('play', '#/play/menu', 'stargrunt')).toEqual(['play', 'menu']);
+    expect(resolveRoute('debrief', '#/debrief/help', 'dirtside')).toEqual(['debrief', 'help']);
+  });
 });

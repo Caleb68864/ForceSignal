@@ -43,7 +43,11 @@ const hill = JSON.parse(`{
 }`) as StarGruntSnapshot;
 
 function lastFollow() {
-  return live.follow.mock.calls[live.follow.mock.calls.length - 1] as [string, GameHandle | null, (version: number | null) => void];
+  return live.follow.mock.calls[live.follow.mock.calls.length - 1] as [
+    string,
+    GameHandle | null,
+    (version: number | null) => void,
+  ];
 }
 
 describe('a ground game joined from another device', () => {

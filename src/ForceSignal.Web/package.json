@@ -28,7 +28,9 @@
     "lint": "eslint .",
     "e2e": "playwright test",
     "e2e:ground": "playwright test -c playwright.ground.config.ts",
-    "check:bundle": "node scripts/check-bundle-budget.mjs"
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "format:ground": "prettier --write src/components/ground",
+    "format:ground:check": "prettier --check src/components/ground"
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.0",
@@ -48,6 +50,7 @@
     "eslint": "^10.9.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "27.4.0",
+    "prettier": "3.10.2",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.68.0",
     "vite": "^8.2.0",

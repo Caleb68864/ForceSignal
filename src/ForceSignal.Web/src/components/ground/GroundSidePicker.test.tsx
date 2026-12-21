@@ -7,16 +7,23 @@ import { bothSides, readGroundSide, type GroundSide } from '../../lib/groundSide
 
 describe('GroundSidePicker', () => {
   beforeEach(() => localStorage.clear());
-  afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
 
   it('test_01_it_offers_each_side_then_both', () => {
     render(<GroundSidePicker sides={['Blue', 'Red']} choice={bothSides} onChange={() => undefined} />);
     expect(screen.getByText('This phone plays')).toBeTruthy();
-    expect(screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).parentElement?.textContent?.trim())).toEqual(['Blue', 'Red', 'Both sides']);
+    expect(
+      screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).parentElement?.textContent?.trim()),
+    ).toEqual(['Blue', 'Red', 'Both sides']);
   });
 
   it('test_02_the_current_choice_is_checked', () => {
-    render(<GroundSidePicker sides={['Blue', 'Red']} choice={{ kind: 'side', side: 'Red' }} onChange={() => undefined} />);
+    render(
+      <GroundSidePicker sides={['Blue', 'Red']} choice={{ kind: 'side', side: 'Red' }} onChange={() => undefined} />,
+    );
     expect((screen.getByLabelText('Red') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Blue') as HTMLInputElement).checked).toBe(false);
   });
@@ -40,7 +47,10 @@ describe('GroundSidePicker', () => {
   });
 
   it('test_05_the_hook_writes_the_choice_and_a_second_game_keeps_its_own', async () => {
-    const { result, rerender } = renderHook(({ gameId }: { gameId: string }) => useGroundSide('dirtside', gameId, ['North', 'South']), { initialProps: { gameId: 'one' } });
+    const { result, rerender } = renderHook(
+      ({ gameId }: { gameId: string }) => useGroundSide('dirtside', gameId, ['North', 'South']),
+      { initialProps: { gameId: 'one' } },
+    );
     result.current[1]({ kind: 'side', side: 'North' });
     expect(readGroundSide('dirtside', 'one', ['North', 'South'])).toEqual({ kind: 'side', side: 'North' });
     rerender({ gameId: 'two' });

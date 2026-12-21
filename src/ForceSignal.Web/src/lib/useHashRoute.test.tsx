@@ -123,4 +123,31 @@ describe('useHashRoute', () => {
     expect(result.current.path).toEqual(['setup', 'fleet']);
     expect(window.history.length).toBe(before);
   });
+  it('test_08_a_ground_hash_survives_the_sync_under_its_system', async () => {
+    window.location.hash = '#/setup/forces';
+    const { result } = renderHook(() => useHashRoute('setup', 'stargrunt'));
+    await waitFor(() => expect(result.current.path).toEqual(['setup', 'forces']));
+    expect(window.location.hash).toBe('#/setup/forces');
+  });
+  it('test_09_the_same_hash_is_rewritten_without_a_system', async () => {
+    window.location.hash = '#/setup/forces';
+    const { result } = renderHook(() => useHashRoute('setup'));
+    await waitFor(() => expect(result.current.path).toEqual(['setup']));
+    expect(window.location.hash).toBe('#/setup');
+  });
+  it('test_10_open_sheet_then_history_back_closes_a_ground_sheet', async () => {
+    const { result } = renderHook(() => useHashRoute('setup', 'dirtside'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    act(() => result.current.openSheet('numbers'));
+    await waitFor(() => expect(result.current.sheet).toBe('numbers'));
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.sheet).toBeNull());
+  });
+  it('test_11_a_sheet_of_another_system_is_refused', async () => {
+    const { result } = renderHook(() => useHashRoute('setup', 'stargrunt'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    act(() => result.current.openSheet('tables'));
+    expect(window.location.hash).toBe('#/setup');
+    expect(result.current.sheet).toBeNull();
+  });
 });

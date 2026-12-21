@@ -19,6 +19,10 @@ describe('dead legacy style selectors', () => {
     expect(styleCss).not.toMatch(/\.topbar\b|(^|[\s,>+~])\.side(\b|-actions)/m);
   });
 
+  it('test_03_battle_over_rules_are_gone', () => {
+    expect(styleCss).not.toMatch(/\.battle-over\b/);
+  });
+
   it('test_02_the_live_action_bar_and_header_classes_are_still_styled_somewhere', () => {
     expect(styleCss.includes('.next-step') || actionBarCss.includes('.next-step-guide')).toBe(true);
     expect(appHeaderCss).toContain('.app-header-row');

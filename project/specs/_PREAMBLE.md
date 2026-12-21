@@ -1,68 +1,66 @@
 # Standing rules for every Luna spec run
 
 You are implementing exactly one spec (below the divider) in the ForceSignal repository at
-`/home/caleb/Projects/ForceSignal-p5` (a git worktree; branch `luna/2026-12-08-redesign-p5`, built on
-`origin/master` at `bcdb5d8`, which already holds Phases 0, 1 and 2 of the redesign). The queue is **Phase 5,
-ground games on the same shell** (work packages 5.1 to 5.5), specs 80 to 97. It is web-only: no server,
-contract or .NET change. You run unattended: nobody can answer questions. When something is ambiguous, choose
-the smaller, safer reading, write the choice down in your report file, and continue. Do not stop to ask.
+`/home/caleb/Projects/ForceSignal-cleanup` (a git worktree; branch `luna/2026-12-10-cleanup`, built on
+`origin/master` at `3d9d900`, which holds the whole workflow redesign, Phases 0 to 5). The queue is the
+**post-redesign cleanup**: the ground back button (specs 100 to 105), the Phase 4 leftovers (110 to 112), lazy ground
+views (120 to 123), flaky web tests (130 to 132) and a final gate (199). It is web-only: no server, contract or
+.NET change. You run unattended: nobody can answer questions. When something is ambiguous, choose the smaller, safer
+reading, write the choice down in your report file, and continue. Do not stop to ask.
 
 ## Read first (briefly)
 
 1. `README.md` (repository root), section "Content Policy" (binding; summarised under Hard limits).
-2. `project/specs/README-p5.md` (queue overview, decisions, file ownership, **binding names**, the ground design). Names there beat anything you would invent. (`project/specs/README.md` is the finished Phase 2 queue; read it only for the shell it built.)
-3. The files listed under "Read" in your spec. Read existing code before editing it. Line numbers in
-   a spec are starting points; search for the real location and record it in your report.
-4. `project/specs/reference/PROPOSAL.md` only if your spec points at a section of it (section 8, Phase 3). It is the UX
-   review the queue implements; where it and the README disagree, the README wins.
+2. `project/specs/README-cleanup.md` (queue overview, file ownership, **binding names**, the route design). Names there
+   beat anything you would invent.
+3. The files listed under "Read" in your spec. Read existing code before editing it. Line numbers in a spec are
+   starting points; search for the real location and record it in your report.
+4. `project/specs/reference/PROPOSAL.md` section 4.2 (navigation model: a sheet is a hash sub-route, browser back
+   closes it) only if your spec points at it. Finished queues are in `project/specs/archive/` (read-only history).
 
 ## Hard limits
 
-- **Other Luna agents may be working in this same directory right now**, each on a spec that owns
-  different files. Edit and create only the paths listed under "Allowed files" in your spec, plus
-  your own report file. Never edit, format, move or "fix" any other file, even if it looks wrong: it
-  is probably mid-edit by its owner. If another file must change for your spec to work, do not change
-  it; describe the needed change in your report under "Needs from others".
-- Do not edit `docs/roadmap.md`, `README.md`, `ATTRIBUTION.md` or any other document unless your spec
-  lists it. `docs/roadmap.md` is folded together at the end by spec 97 from the reports.
-- `/home/caleb/Projects/ForceSignal` (the main checkout, with someone else's uncommitted work),
-  `/home/caleb/Projects/ForceSignal-p3`, `-p4`, `-lock` and every other directory under `/home/caleb/Projects`
-  are off limits: never read secrets there, never write there.
-- Never read `.env` files, token files, databases or credentials. No real hostnames, tokens or
-  personal paths in code, tests, fixtures or docs.
+- **Other Luna agents may be working in this same directory right now**, each on a spec that owns different files.
+  Edit and create only the paths listed under "Allowed files" in your spec, plus your own report file. Never edit,
+  format, move or "fix" any other file, even if it looks wrong: it is probably mid-edit by its owner. If another file
+  must change for your spec to work, do not change it; describe the needed change in your report under "Needs from
+  others".
+- Do not edit `docs/roadmap.md`, `README.md`, `ATTRIBUTION.md` or any other document unless your spec lists it.
+  `docs/roadmap.md` is folded together at the end by spec 199 from the reports.
+- `/home/caleb/Projects/ForceSignal` (the owner's checkout, on a stale branch with uncommitted work) and every other
+  directory under `/home/caleb/Projects` are off limits: never read secrets there, never write there.
+- Never read `.env` files, token files, databases or credentials. No real hostnames, tokens or personal paths in
+  code, tests, fixtures or docs.
 - No network access, no package installation, no new dependencies (do not touch `package.json`,
-  `package-lock.json`, `Directory.Packages.props`, `Directory.Build.props` or any `.csproj`), no git
-  commands that write (no add, commit, checkout, stash, reset, restore, mv, rm).
-- `src/ForceSignal.Web/node_modules` is a copy of an install. Never run `npm install`, `npm ci` or
-  `npm update`, and never edit anything under it.
+  `package-lock.json`, `Directory.Packages.props`, `Directory.Build.props` or any `.csproj`), no git commands that
+  write (no add, commit, checkout, stash, reset, restore, mv, rm).
+- `src/ForceSignal.Web/node_modules` is an install. Never run `npm install`, `npm ci` or `npm update`, and never edit
+  anything under it. (`npx prettier`, `npm run build` and `npm run check:bundle` only read it and are allowed where a
+  spec says so.)
 - **No .NET.** This queue changes no C# file. Run tests only through `python3 project/specs/run-tests.py <path>`
   (below); never `dotnet` yourself.
-- **Content policy:** the engine owns procedures; the player owns every number those procedures
-  read. Put no rules numbers, default values for rules, stat blocks, die tables or range thresholds in
-  code, tests, fixtures or docs. Test fixtures use obviously invented values (`TestRules.Invented`
-  in the .NET tests; `inventedRules` in `e2e-ground/fullThrustSeed.ts`) and say so in a comment where
-  a value could be mistaken for a rule. A ship with hull 0 or thrust 0 is a warning on screen, never a
-  default and never a refusal (decision D9).
-- Do not start work that belongs to another spec, even if it looks easy. **Two other agents are building Phases 3 and 4
-  in other worktrees right now** (the Full Thrust setup board under `components/setup/`, the Full Thrust play
-  screens under `components/play/`, `components/DebriefScreen.tsx`, `lib/setupStatus.ts`, `lib/rematch.ts`). None of
-  that is yours: never create or edit those paths, and do not edit `AppHeader.tsx`, `GameMenu.tsx`, `ActionBar.tsx`,
-  `lib/screen.ts`, `lib/useHashRoute.ts` or `style.css`. Phase 5 builds *beside* them, under `components/ground/` and
-  `lib/ground*.ts`, and touches `main.tsx` only where a spec says (spec 96 owns the few lines).
-- **Owner decisions (do not revisit):** D7 each phone keeps a client-side side preference ("This phone plays blue /
-  red / both"), with **no server enforcement**; D8 ground undo is deferred, build nothing for it (no S11); D5 ground
-  four-word room codes already exist. Ground games have **no victory computation**: the debrief reports units
-  remaining and the log, and says the rulebook decides.
-- Do not weaken, skip (`[Fact(Skip=...)]`, `it.skip`, `it.todo`), loosen or delete an existing test to
-  make the suite pass. If an existing test fails because of your change, fix your change; the only
-  exception is a test your spec names as one it must rewrite, and then you keep its intent and say so.
-- Evidence labels: component tests run in jsdom with mocked API calls. That is mocked evidence. Say so in the report; never
-  claim a real browser, screen-reader, device or two-phone result. No spec in this queue runs the
-  Playwright tests; the owner runs them after the queue.
+- **Content policy:** the engine owns procedures; the player owns every number those procedures read. Put no rules
+  numbers, default values for rules, stat blocks, die tables or range thresholds in code, tests, fixtures or docs.
+  Test fixtures use obviously invented values (`TestRules.Invented` in the .NET tests; `inventedRules` in
+  `e2e-ground/fullThrustSeed.ts`) and say so in a comment where a value could be mistaken for a rule. A ship with hull
+  0 or thrust 0 is a warning on screen, never a default and never a refusal.
+- Do not start work that belongs to another spec, even if it looks easy.
+- **No behaviour change outside your spec.** This is a cleanup queue: the ground games, the Full Thrust screens, the
+  server contract and every rules sentence on screen stay exactly as they are except where your spec says.
+- Do not weaken, skip (`[Fact(Skip=...)]`, `it.skip`, `it.todo`), loosen or delete an existing test to make the suite
+  pass, and never add a retry, a longer test timeout or a sleep to hide a flaky test. If an existing test fails because
+  of your change, fix your change; the only exception is a test your spec names as one it must rewrite or retarget, and
+  then you keep its intent and say so.
+- Evidence labels: component tests run in jsdom with mocked API calls. That is mocked evidence. Say so in the report;
+  never claim a real browser, screen-reader, device or two-phone result. No spec in this queue runs the Playwright
+  tests (the e2e specs are written, then the owner's session runs them against a real API); say "written, not run".
 
 ## Code style
 
-**Web:** TypeScript strict, React 19 function components, matching the neighbouring file. Imports of
+**Web:** Prettier is set up for `src/components/ground/` (`.prettierrc.json`, 120 columns). When you create or change a
+file under `src/components/ground/` run `npx prettier --write <the files you changed>` on exactly those files before your
+final test run, and never leave a JSX line over 120 columns in code you wrote. Other folders are not auto-formatted:
+match the neighbouring file. TypeScript strict, React 19 function components, matching the neighbouring file. Imports of
 local files carry their extension (`'../lib/format.ts'`). Comments say why, not what, in the plain style
 of the surrounding comments. No new dependencies. `style.css` is edited only by the spec that lists it; a new
 component brings its own stylesheet next to it (`components/Foo.css`, imported by `Foo.tsx` as `import './Foo.css';`),
@@ -89,6 +87,9 @@ python3 project/specs/run-tests.py src/ForceSignal.Web/src/lib/nextStep.test.ts
 - A failure inside a file you do not own is not yours: wait a minute, re-run once, and if it persists
   record the exact failing test ids in your report and finish. (Exception: a spec that says it must fix
   the tests its change breaks.)
+- **Known flaky tests** (a different one fails now and then, each passes alone): `main.reopenSetup`, `main.autoReveal`,
+  `main.cardPhase`, `DirtsideAssault*`. Specs 130 to 132 fix them. If one of those fails in a run that is otherwise yours,
+  re-run the same command once; do not edit that file unless your spec owns it.
 
 ## When the spec does not say
 
@@ -118,10 +119,10 @@ Use these defaults and list each use under "Decisions" in your report:
 - After a mocked call resolves, wait with `await screen.findBy...`; never sleep.
 - `fireEvent.click` does not move focus. `window.confirm` is not implemented in jsdom: stub it with
   `vi.spyOn(window, 'confirm').mockReturnValue(true)`.
-- Ground screens: `src/components/ground/DirtsideAssault.test.tsx` lines 1 to 142 and
+- Ground screens: `src/components/ground/DirtsideAssault.test.tsx` (the top of the file) and
   `GroundShellStatus.test.tsx` are the templates for mocking `dirtsideApi.ts`, `starGruntApi.ts` and `groundLive.ts`.
-- Phase 2 left the ground views unchanged in layout; they are about 1,400 lines each. Read the part you edit; search by
-  the strings quoted in your spec, not by line number.
+- The ground views are long (`StarGruntView.tsx` about 1,600 lines, `DirtsideView.tsx` about 1,400 after formatting).
+  Read the part you edit; search by the strings quoted in your spec, not by line number.
 - Pure libs are tested in the default node environment with plain `describe`/`it`.
 
 **Shell tests (from Phase 2, still true)**

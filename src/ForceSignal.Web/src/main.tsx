@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { DamageMeter, PreTurnChecklist, ShipEditor } from './components/ShipCard.tsx';
+import { PreTurnChecklist } from './components/ShipCard.tsx';
 import { carrierImportRank, fleetPoints, nextShipName, shipsPoints } from './lib/fleetMath.ts';
 import { fleetCopyTargets, isOrderLocked } from './lib/orders.ts';
-import { captureDamageState, focusedFirstShips } from './lib/rules.ts';
+import { captureDamageState } from './lib/rules.ts';
 import { matchLogToCsv, matchLogToMarkdown } from './lib/reporting.ts';
 import { fleetExportToCsv, normalizeSavedFleets, parseFleetExport, toFleetExport } from './lib/fleetIo.ts';
-import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, previewCourse, toOrder, totalTurnSteps, usableThrust } from './lib/movement.ts';
-import { activeViewKey, defaultShipForm, draftsKey, fleetLibraryKey, gameModeKey, snapshotBackupKey, starGruntGameKey, dirtsideGameKey } from './constants.ts';
+import { clampDraftForShip, createDraftOrder, draftFor, formatTurnSequence, toOrder, totalTurnSteps, usableThrust } from './lib/movement.ts';
+import { defaultShipForm, draftsKey, fleetLibraryKey, gameModeKey, snapshotBackupKey, starGruntGameKey, dirtsideGameKey } from './constants.ts';
 import { downloadText, formatPhase, formatRulesProfile, slugify } from './lib/format.ts';
 import {
   ApiRequestError,
@@ -19,15 +19,12 @@ import {
   writeStorage,
 } from './lib/api.ts';
 import { exportLastDeviceBackup } from './lib/backup.ts';
-import { normalizeBattleView, normalizeGameMode, normalizeJoinCode } from './lib/normalize.ts';
+import { normalizeGameMode, normalizeJoinCode } from './lib/normalize.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AppHeader } from './components/AppHeader.tsx';
 import { LegalNotice } from './components/LegalNotice.tsx';
 import { titleFor, systemFor, systemLabel, type GroundStatus, type GroundSystem } from './lib/screen.ts';
-import { StarGruntView } from './components/ground/StarGruntView.tsx';
-import { DirtsideView } from './components/ground/DirtsideView.tsx';
 import type {
-  BattleView,
   DamageState,
   DraftOrder,
   RulesProfile,
@@ -80,6 +77,9 @@ const SetupScreen = lazy(() => import('./components/setup/SetupScreen.tsx').then
 const PlayScreen = lazy(() => import('./components/play/PlayScreen.tsx').then((module) => ({ default: module.PlayScreen })));
 const DebriefScreen = lazy(() => import('./components/DebriefScreen.tsx').then((module) => ({ default: module.DebriefScreen })));
 const PlayMap = lazy(() => import('./components/map/PlayMap.tsx').then((module) => ({ default: module.PlayMap })));
+const PublicStatusView = lazy(() => import('./components/setup/PublicStatusView.tsx').then((module) => ({ default: module.PublicStatusView })));
+const StarGruntView = lazy(() => import('./components/ground/StarGruntView.tsx').then((module) => ({ default: module.StarGruntView })));
+const DirtsideView = lazy(() => import('./components/ground/DirtsideView.tsx').then((module) => ({ default: module.DirtsideView })));
 
 function App() {
   const { displayName, setDisplayName, joinCode, setJoinCode, session, setSession, snapshot, applySnapshot, notice, message, setMessage, reportError, dismissNotice, activity, busy, run, connectionState, features, featuresUnread, loadFeatures, clearSession, clearLocalMatchState } = useMatchSession({ onFeatures: (flags) => setGroundSystem((current) => (current === 'stargrunt' && !flags.starGrunt) || (current === 'dirtside' && !flags.dirtside) ? null : current), onLocalStateCleared: () => { localStorage.removeItem(draftsKey); setDrafts({}); setFiringDrafts({}); setEditingShipId(null); } });
@@ -89,13 +89,15 @@ function App() {
   const [shipForm, setShipForm] = useState<ShipForm>(defaultShipForm);
   const [tableForm, setTableForm] = useState({ width: 72, depth: 48 });
   const [editingShipId, setEditingShipId] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<BattleView>(() => readStored(activeViewKey, normalizeBattleView) ?? 'ships');
   const [mapFocusShipId, setMapFocusShipId] = useState<string | null>(null);
   const [publicMode, setPublicMode] = useState(false);
   const [groundStatus, setGroundStatus] = useState<GroundStatus | null>(null);
   const [groundSystem, setGroundSystem] = useState<GroundSystem | null>(() => {
     const stored = readStored(gameModeKey, normalizeGameMode);
-    return stored === 'stargrunt' || stored === 'dirtside' ? stored : null;
+    const system = stored === 'stargrunt' || stored === 'dirtside' ? stored : null;
+    if (system === 'stargrunt') void import('./components/ground/StarGruntView.tsx');
+    if (system === 'dirtside') void import('./components/ground/DirtsideView.tsx');
+    return system;
   });
   const [recents, setRecents] = useState<RecentGame[]>(() => readRecentGames());
   const lastGroundKey = useRef<string | null>(null);
@@ -120,7 +122,7 @@ function App() {
     if (snapshot && opening) saveOpening(snapshot.matchId, opening);
   }, [snapshot]);
   const openSystem = systemFor(shell);
-  const route = useHashRoute(screen);
+  const route = useHashRoute(screen, openSystem);
   const [damageUndo, setDamageUndo] = useState<{ shipId: string; shipName: string; before: DamageState } | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
@@ -172,9 +174,6 @@ function App() {
       lastGroundKey.current = null;
     }
   }, [groundStatus, groundSystem]);
-  useEffect(() => {
-    writeStorage(activeViewKey, activeView);
-  }, [activeView]);
 
   // The drafts hold the salts that make a locked order revealable, so this is the one write in the
   // app that must not be quietly lost. It is also written first, before the much larger snapshot
@@ -249,11 +248,11 @@ function App() {
   }, [tableWidth, tableDepth]);
 
   useEffect(() => {
-    if (printRequested && activeView === 'ships') {
+    if (printRequested) {
       setPrintRequested(false);
       window.print();
     }
-  }, [printRequested, activeView]);
+  }, [printRequested]);
   const ownedFleets = useMemo(
     () => snapshot?.fleets.filter((fleet) => fleet.ownerParticipantId === session?.participantId) ?? [],
     [snapshot?.fleets, session?.participantId],
@@ -1170,7 +1169,6 @@ function App() {
   }
 
   function printShipCards() {
-    setActiveView('ships');
     setPrintRequested(true);
   }
 
@@ -1256,16 +1254,6 @@ function App() {
     ));
   }
 
-  // On a phone the tabs sit well above the map, and switching to it left the table below the fold
-  // under the banner. Bring the map up to the top of the screen when it is chosen.
-  const previousViewRef = useRef(activeView);
-  useEffect(() => {
-    if (previousViewRef.current !== activeView && activeView === 'map' && window.matchMedia?.('(max-width: 720px)').matches) {
-      document.querySelector('.play-map-view')?.scrollIntoView?.({ block: 'start' });
-    }
-
-    previousViewRef.current = activeView;
-  }, [activeView]);
 
   // The primary match command, repeated in the banner. On a phone the sidebar that holds the
   // commands is thousands of pixels down the page; the banner is always on screen.
@@ -1323,7 +1311,7 @@ function App() {
   const menuActions = [
     ...(bar.menu.some((command) => command.id === 'advance') ? [{ id: 'advance', label: 'Advance Turn', disabled: busy, onClick: () => { if (commands.advanceWarning && !window.confirm(commands.advanceWarning)) return; run(advanceTurn); } }] : []),
     ...(damageUndo ? [{ id: 'undo', label: 'Undo last damage', disabled: busy, onClick: undoLastDamage }] : []),
-    { id: 'public', label: 'Public Display', pressed: publicMode, onClick: () => { setPublicMode((value) => !value); setActiveView('map'); } },
+    { id: 'public', label: 'Public Display', pressed: publicMode, onClick: () => setPublicMode((value) => !value) },
     { id: 'print', label: 'Print Cards', onClick: printShipCards },
     { id: 'save', label: 'Save Snapshot', onClick: exportSnapshotBackup },
     ...(commands.reopenSetup ? [{ id: 'reopen', label: 'Back to Setup', onClick: () => { if (window.confirm('Send everyone back to fleet setup? Everyone will need to press Ready again, and the host presses Start battle. You can do this until the first order is locked.')) run(reopenSetupAction); } }] : []),
@@ -1424,9 +1412,9 @@ function App() {
         />
       ) : null}
 
-      {openSystem === 'stargrunt' ? <StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} /> : null}
+      {openSystem === 'stargrunt' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={route.sheet === 'menu' || route.sheet === 'help' ? null : route.sheet} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
 
-      {openSystem === 'dirtside' ? <DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} /> : null}
+      {openSystem === 'dirtside' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={route.sheet === 'menu' || route.sheet === 'help' ? null : route.sheet} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
 
       {!session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">
@@ -1485,186 +1473,7 @@ function App() {
         </div>
       ) : session ? (
         <div className="workspace" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-          <section className="panel board" aria-label="Match console">
-            <div className="section-head">
-              <div>
-                <span className="label">Profile</span>
-                <h2>{formatRulesProfile(snapshot?.rules)}</h2>
-                <small className="profile-note">Bring your own legally obtained rules. No official rules text or fleet lists are bundled.</small>
-              </div>
-              {snapshot ? (
-                <div className="match-counters" aria-label="Match counters">
-                  <span>{snapshot.ships.length} {snapshot.ships.length === 1 ? 'ship' : 'ships'}</span>
-                  <span>{snapshot.orderStatuses.filter((status) => status.isCommitted).length}/{snapshot.ships.length} locked</span>
-                  <span>{snapshot.movementResults.length} resolved</span>
-                </div>
-              ) : null}
-              {activity ? <p className="activity-line" aria-live="polite">{activity}</p> : null}
-              {storageWarning ? (
-                // Losing the order keys means a locked order can never be revealed, which stops the
-                // turn dead. That is worth interrupting someone over rather than logging quietly.
-                <p className="storage-warning" role="alert">{storageWarning}</p>
-              ) : null}
-            </div>
-
-            {activeView === 'ships' ? (
-            <div className="columns">
-              <div>
-                <h3>Participants</h3>
-                <ul className="list">
-                  {snapshot?.participants.map((participant) => (
-                    <li key={participant.id}>
-                      <span>{participant.displayName}</span>
-                      <small>{participant.role} · {participant.isReady ? 'Ready' : 'Setting up'} · {participant.isConnected ? 'Online' : 'Offline'}</small>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h3>Fleets</h3>
-                <ul className="list">
-                  {snapshot?.fleets.map((fleet) => (
-                    <li key={fleet.id}>
-                      <span>{fleet.name}</span>
-                      <small>{fleet.faction ?? 'No faction'}</small>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            ) : null}
-
-            <nav className="view-tabs" aria-label="Battle views">
-              <button className={activeView === 'ships' ? 'ghost active' : 'ghost'} onClick={() => setActiveView('ships')}>Ships</button>
-              <button className={activeView === 'map' ? 'ghost active' : 'ghost'} onClick={() => setActiveView('map')}>Play Map</button>
-              <button className={activeView === 'log' ? 'ghost active' : 'ghost'} onClick={() => setActiveView('log')}>Log</button>
-            </nav>
-
-            {checklist}
-
-            {activeView === 'ships' && snapshot ? (
-            <div className="ship-grid">
-              {focusedFirstShips(snapshot.ships, mapFocusShipId, ownedShips[0]?.id, ownedShipIds).map((ship) => {
-                const draft = draftFor(ship.id, drafts);
-                const status = snapshot.orderStatuses.find((item) => item.shipId === ship.id);
-                const result = snapshot.movementResults.find((item) => item.shipId === ship.id);
-                // Public display shows every hull as a read-only record: no command controls.
-                const canEdit = visibleOwnedShipIds.has(ship.id);
-                const profilesLocked = shipProfilesLocked(snapshot);
-                const isEditing = !profilesLocked && editingShipId === ship.id;
-                const isFocused = mapFocusShipId === ship.id || (!mapFocusShipId && canEdit && ownedShips[0]?.id === ship.id);
-                const showShipControls = canEdit && (isFocused || isEditing);
-                return (
-                  <article className={['ship-card', isFocused ? 'focused' : '', showShipControls ? '' : 'compact'].join(' ')} key={ship.id}>
-                    <div className="ship-header">
-                      <div>
-                        <span className="label">Ship record</span>
-                        <h3>{ship.name}</h3>
-                        <small>{ship.className ?? 'Unclassified'} · Thrust {ship.thrustRating}</small>
-                      </div>
-                      <strong className={ship.isDestroyed ? 'ship-state destroyed' : 'ship-state'}>
-                        {ship.isDestroyed ? 'Destroyed' : 'Operational'}
-                      </strong>
-                    </div>
-                    <div className="ship-alerts">
-                      {/* Orders are news only while they are being written: in movement and firing a ship that
-                          held course read "Awaiting orders" (playtest m3). */}
-                      {ship.isDestroyed
-                        ? <span className="danger">Out of action</span>
-                        : !['OrderEntry', 'OrdersLocked', 'Reveal'].includes(snapshot.phase)
-                          ? null
-                          : status?.isCommitted ? <span>Orders locked</span> : <span className="warn">Awaiting orders</span>}
-                      {ship.hullDamage > 0 || ship.armorDamage > 0 ? <span className="warn">Damage recorded</span> : <span>Undamaged</span>}
-                      {ship.fireControlDamage + ship.driveDamage + ship.weaponDamage > 0 ? <span className="danger">Systems degraded</span> : null}
-                      {ship.effectiveScreens > 0 ? <span>Screens {ship.effectiveScreens}</span> : null}
-                    </div>
-
-                    {canEdit ? (
-                      <div className="card-actions">
-                        <button className={isFocused ? 'ghost active' : 'ghost'} onClick={() => setMapFocusShipId(ship.id)}>
-                          {isFocused ? 'Focused' : 'Focus'}
-                        </button>
-                        {!profilesLocked ? <button
-                          className="ghost"
-                          onClick={() => {
-                            // Editing also selects, so the selected ship stays the only active planning subject.
-                            setMapFocusShipId(ship.id);
-                            setEditingShipId(isEditing ? null : ship.id);
-                          }}
-                        >
-                          {isEditing ? 'Close Editor' : 'Edit Stats'}
-                        </button> : <small>Profile locked: an order has been locked</small>}
-                        {/* Duplicate builds a fleet; in play it put a new ship on the table mid-battle. */}
-                        {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => run(() => duplicateShip(ship))}>Duplicate</button> : null}
-                        {showShipControls && !ship.isDestroyed && snapshot.phase === 'FleetSetup' ? <button className="ghost" disabled={busy} onClick={() => {
-                          if (window.confirm(`Remove ${ship.name} from your fleet? This cannot be undone.`)) run(() => removeOwnedShip(ship));
-                        }}>Remove</button> : null}
-
-                      </div>
-                    ) : null}
-
-                    {canEdit && isEditing ? (
-                      <ShipEditor
-                        ship={ship}
-                        rules={snapshot.rules}
-                        onSave={(form) => run(() => updateProfile(ship, form))}
-                        onCancel={() => setEditingShipId(null)}
-                      />
-                    ) : null}
-
-                    <div className="ship-readouts">
-                      <div>
-                        <span className="label">Velocity</span>
-                        <strong>{ship.currentVelocity}</strong>
-                      </div>
-                      <div>
-                        <span className="label">Course</span>
-                        <strong>{ship.currentCourse}</strong>
-                      </div>
-                      <div>
-                        <span className="label">Next</span>
-                        <strong>{previewCourse(ship.currentCourse, draft)}</strong>
-                      </div>
-                      <div>
-                        <span className="label">Screens</span>
-                        <strong>{ship.effectiveScreens}</strong>
-                      </div>
-                      <div>
-                        <span className="label">Pos</span>
-                        <strong>{ship.positionX.toFixed(0)},{ship.positionY.toFixed(0)}</strong>
-                      </div>
-                    </div>
-
-                    {!canEdit ? (
-                      <div className="damage-grid card-module">
-                        <span className="label module-title">Damage report</span>
-                        <DamageMeter label="Hull" value={ship.hullDamage} max={ship.hullMax} />
-                        <DamageMeter label="Armor" value={ship.armorDamage} max={ship.armorMax} />
-                        {/* The ship's own numbers: a report out of 6 and 12 for every ship told the opponent
-                            nothing true (playtest m2). */}
-                        <DamageMeter label="Firecon" value={ship.fireControlDamage} max={ship.fireControlMax ?? 1} />
-                        <DamageMeter label="Drive" value={ship.driveDamage} max={ship.thrustRating} />
-                        <DamageMeter label="Weapons" value={ship.weaponDamage} max={ship.weapons?.length ?? 0} />
-                        {/* Only while it is still hidden: beside REVEALED it was simply wrong (playtest m3). */}
-                        {!status?.isRevealed && ['OrderEntry', 'OrdersLocked', 'Reveal'].includes(snapshot.phase)
-                          ? <p className="privacy">Opponent order remains hidden until reveal.</p>
-                          : null}
-                      </div>
-                    ) : null}
-                    <footer>
-                      <span>{status?.isCommitted ? 'Locked' : 'Unlocked'}</span>
-                      <span>{status?.isRevealed ? 'Revealed' : 'Hidden'}</span>
-                      {status?.verificationFailed ? <span className="danger">Failed</span> : null}
-                    </footer>
-                    {result ? <p className="result">Moves to V{result.endingVelocity}, C{result.endingCourse}</p> : null}
-                  </article>
-                );
-              })}
-            </div>
-            ) : null}
-            {activeView === 'map' && snapshot ? playMapView : null}
-            {activeView === 'log' ? logView : null}
-          </section>
+          <Suspense fallback={null}><PublicStatusView snapshot={snapshot} /></Suspense>
         </div>
       ) : null}
     </main>

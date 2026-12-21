@@ -6,7 +6,11 @@ import { useScrollRestore } from './useScrollRestore.ts';
 
 const step = { heading: 'Turn 1', you: 'Continue.', primary: null } as const;
 
-afterEach(() => { cleanup(); vi.useRealTimers(); window.sessionStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  window.sessionStorage.clear();
+});
 
 describe('the ground bar notice', () => {
   it('test_01_a_notice_can_be_dismissed_and_a_new_one_shows_again', () => {
@@ -20,10 +24,14 @@ describe('the ground bar notice', () => {
   it('test_02_an_info_notice_goes_by_itself_after_eight_seconds_and_a_refusal_does_not', () => {
     vi.useFakeTimers();
     const { rerender } = render(<GroundNextStep step={step} notice={{ text: 'Turn opened.', isError: false }} />);
-    act(() => { vi.advanceTimersByTime(8100); });
+    act(() => {
+      vi.advanceTimersByTime(8100);
+    });
     expect(screen.queryByText('Turn opened.')).toBeNull();
     rerender(<GroundNextStep step={step} notice={{ text: 'No range die.', isError: true }} />);
-    act(() => { vi.advanceTimersByTime(20_000); });
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
     expect(screen.getByText('No range die.')).toBeTruthy();
   });
 });
@@ -37,7 +45,10 @@ describe('useScrollRestore', () => {
   it('test_03_it_records_only_once_ready_and_restores_once', () => {
     window.sessionStorage.setItem('test.scroll', '640');
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { callback(0); return 1; });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
     const { rerender } = render(<Probe ready={false} />);
     window.dispatchEvent(new Event('scroll'));
     expect(window.sessionStorage.getItem('test.scroll')).toBe('640');

@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GroundStep } from '../../lib/groundNextStep.ts';
 import { GroundNextStep } from './GroundNextStep.tsx';
 
-const step: GroundStep = { heading: 'Turn 2 · Activations', you: 'Blue activates a unit, or passes.', primary: 'activate', yourMove: true };
+const step: GroundStep = {
+  heading: 'Turn 2 · Activations',
+  you: 'Blue activates a unit, or passes.',
+  primary: 'activate',
+  yourMove: true,
+};
 
 describe('ground side bar', () => {
   afterEach(cleanup);
@@ -22,7 +27,12 @@ describe('ground side bar', () => {
 
   it('test_03_the_button_stays_pressable_when_waiting', () => {
     const onClick = vi.fn();
-    render(<GroundNextStep step={{ ...step, yourMove: false, waiting: 'Waiting for red' }} action={{ label: 'Begin Turn', onClick, disabled: false }} />);
+    render(
+      <GroundNextStep
+        step={{ ...step, yourMove: false, waiting: 'Waiting for red' }}
+        action={{ label: 'Begin Turn', onClick, disabled: false }}
+      />,
+    );
     fireEvent.click(screen.getByText('Next: Begin Turn', { selector: 'button' }));
     expect(onClick).toHaveBeenCalledOnce();
   });
