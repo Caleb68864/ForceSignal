@@ -30,6 +30,15 @@ describe('GroundSetupBoard', () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  it('test_focus_stays_in_a_sheet_input_when_the_sheet_rerenders', () => {
+    const sheet = () => ({ title: 'Numbers', onClose: vi.fn(), children: <input aria-label="Invented value" /> });
+    const { rerender } = render(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet()} />);
+    const input = screen.getByLabelText('Invented value');
+    input.focus();
+    rerender(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet()} />);
+    expect(document.activeElement).toBe(input);
+  });
+
   it('test_03_a_card_without_onOpen_has_no_button', () => {
     render(
       <GroundSetupBoard title="Setup" cards={[{ id: 'numbers', title: 'Numbers', state: 'Ready' }]} sheet={null} />,

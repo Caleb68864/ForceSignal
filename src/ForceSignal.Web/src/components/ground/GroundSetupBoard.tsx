@@ -22,9 +22,15 @@ export function GroundSetupBoard(props: {
   const backRef = useRef<HTMLButtonElement | null>(null);
   const onClose = props.sheet?.onClose;
 
+  const sheetOpen = props.sheet !== null;
+  // Focus the Back button when a sheet opens, not on every render of an open sheet: typing in a
+  // sheet input re-renders it, and focus must stay in the input.
+  useEffect(() => {
+    if (sheetOpen) backRef.current?.focus();
+  }, [sheetOpen]);
+
   useEffect(() => {
     if (!props.sheet) return;
-    backRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose?.();
     };

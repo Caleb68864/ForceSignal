@@ -21,20 +21,13 @@
 > that script would surface — most sharply, joining a second room still
 > displays the first one's state (`ForceSignal.Web/src/main.tsx:1164-1171`).
 
-## STATUS CHECKPOINT 2026-12-14 12:15 (cleanup queue, WIP, Codex paused by owner)
+## Cleanup queue (specs 100 to 199), status 2026-12-21
 
-Branch `luna/2026-12-10-cleanup`, worktree `/home/caleb/Projects/ForceSignal-cleanup` (from master `3d9d900`, no PR). Luna's output is committed as **WIP commit `a18c099`** ("unaudited, queue stopped mid-run") and pushed. **Do not merge it before the audit is clean.** Open as a draft PR if wanted. Done before: PRs #31 to #35. The worktree is left in place because the runner's `state/` and `logs/` are gitignored (the state below is the only record).
-
-Queue `project/specs/` (100 to 199):
-- verified by the runner (`state/*.done`): 100-105, 110-112, 131
-- done but PARTIAL: 120 (scroll-restore waits), 130 (central test cleanup)
-- mid-run when stopped: 121 (lazy ground views): agent finished, its report lists 3 failing tests; edits are in the WIP commit
-- not started: 122 (bundle budget), 123 (e2e scroll/lazy), 132 (main test readiness), 199 (final gate)
-- audit (`--audit 5`): not run for any spec
-
-Full suite on the WIP commit (`python3 project/specs/run-tests.py`): .NET 8 projects all pass (1874 tests). Web: tsc and eslint pass; vitest 1363 passed, **6 failed**: `main.ground` test_01 (menu button and room chip), `main.groundRoute` test_01 (stargrunt sheet in hash), `main.lazyGround` test_01 and test_02 (fallback then board; spec 121), `main.shell` test_09 (header back arrow; known flaky, spec 132's job), `animatedMap` "falls back to the classic map" (11 s, likely timing). The first four are probably 121's lazy loading changing when the board mounts.
-
-Resume needs Codex: owner paused it on 2026-12-14. Then: shared `run_specs.py` globs only two-digit ids, so use a copy with glob `[0-9][0-9]*-*.md` and `spec_id = path.name.split("-")[0]`; run `--repo <worktree> --jobs 3` (repairs 121, then 122, 123, 132, 199), then `--audit 5`, full suites, PR.
+Luna's 2026-12-14 output (specs 100-105, 110-112, 120, 121, 130, 131) was reviewed and repaired by Claude on 2026-12-21 and is landing as one PR from `luna/2026-12-10-cleanup`. All six parked web test failures were readiness races or lazy-load timing (fallback now awaited with `findBy`, `mountGame` waits for `data-screen`); the full suite passes (vitest 1369, .NET all green, tsc, eslint, `check:bundle`).
+- Spec 122 done by hand: entry chunk 137.3 -> 107.2 kB gzip (budget 108), lazy 230 kB (budget 231).
+- Review fixes: restored `.stargrunt-roster-side.side-b` (built at runtime, `side-` is now a dynamic prefix in `cssClassesUsed.test.ts`); `groundBack.spec.ts` asserts the `StarGrunt game` region; `GroundSetupBoard` focuses Back only when a sheet opens, not on every re-render (typing in a sheet input no longer jumps focus).
+- Not done: 123 (e2e scroll/lazy), 132 (main test readiness), 199 (final gate); the e2e specs were not run (need the real API).
+- Open findings: (1) opening Menu or Help from a ground setup sheet replaces the sheet's hash entry and passes `sheet=null`, so unsaved numbers in the sheet are lost on close (`StarGruntView.tsx` ~269, `DirtsideView.tsx` ~190, `useHashRoute.openSheet`); (2) `useScrollRestore` stops recording scroll for good once `restored.current` is set (not reachable today because the view unmounts on leave).
 
 ## Workflow redesign, Phase 4: the Full Thrust play screens (`luna/2026-12-08-redesign-p4`, 2026-12-08)
 
