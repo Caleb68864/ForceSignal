@@ -144,6 +144,8 @@ describe('StarGrunt setup sheet route', () => {
   it('test_08_escape_calls_onCloseSheet', async () => {
     const onCloseSheet = vi.fn();
     await openStored(snap(), { sheet: 'forces', onCloseSheet });
+    // The view's keydown listener is a passive effect: let it attach before pressing the key.
+    await act(async () => {});
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onCloseSheet).toHaveBeenCalledOnce();
   });
