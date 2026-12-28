@@ -51,6 +51,7 @@ import { GroundSidePicker } from './GroundSidePicker.tsx';
 import { useGroundSide } from './useGroundSide.ts';
 import { useGroundSheet } from './useGroundSheet.ts';
 import type { GroundSheetProps } from './useGroundSheet.ts';
+import type { MenuCloseOptions } from './GroundMenu.tsx';
 import { sideWords } from '../../lib/groundSide.ts';
 import { ActivationScreen, ActionForm } from './ActivationScreen.tsx';
 import { GroundTabs } from './GroundTabs.tsx';
@@ -200,10 +201,11 @@ export function StarGruntView({
   sheet: sheetProp,
   onOpenSheet,
   onCloseSheet,
+  sheetCovered,
 }: {
   onStatus?: (status: GroundStatus | null) => void;
   menuOpen?: boolean;
-  onCloseMenu?: () => void;
+  onCloseMenu?: (options?: MenuCloseOptions) => void;
   onHome?: () => void;
 } & GroundSheetProps = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
@@ -631,7 +633,7 @@ export function StarGruntView({
           if (onHome) onHome();
           else onCloseMenu?.();
         }}
-        onClose={() => onCloseMenu?.()}
+        onClose={(options) => onCloseMenu?.(options)}
       >
         <h3>Numbers</h3>
         <p className={starGruntProfileIsEmpty(snapshot.profile) ? 'constraint-line warning' : 'constraint-line'}>
@@ -1087,6 +1089,7 @@ export function StarGruntView({
               ? {
                   title: sheet === 'numbers' ? 'Numbers' : sheet === 'forces' ? 'Forces' : 'This device',
                   onClose: closeSheet,
+                  covered: sheetCovered,
                   children: sheetContent,
                 }
               : null

@@ -11,6 +11,14 @@ export function GameMenu(props: {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const { onClose } = props;
 
+  // Hand focus back to whatever opened the menu when it closes, not to the page body.
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus();
+    };
+  }, []);
+
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {

@@ -135,6 +135,10 @@ function App() {
       setSheetUnderOverlay(previousSheet);
     }
   }
+  const closeMenu = (options?: { discardSheet?: boolean }) => {
+    if (options?.discardSheet === true) setSheetUnderOverlay(null);
+    route.closeSheet();
+  };
   const groundSheet = overlayOpen ? sheetUnderOverlay : (route.sheet ?? sheetUnderOverlay);
   useEffect(() => {
     if (sheetUnderOverlay === null || overlayOpen) return;
@@ -1432,9 +1436,9 @@ function App() {
         />
       ) : null}
 
-      {openSystem === 'stargrunt' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={groundSheet} onOpenSheet={route.openSheet} onCloseSheet={overlayOpen ? undefined : route.closeSheet} /></Suspense> : null}
+      {openSystem === 'stargrunt' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={closeMenu} onHome={() => setGroundSystem(null)} sheet={groundSheet} sheetCovered={overlayOpen} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
 
-      {openSystem === 'dirtside' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={groundSheet} onOpenSheet={route.openSheet} onCloseSheet={overlayOpen ? undefined : route.closeSheet} /></Suspense> : null}
+      {openSystem === 'dirtside' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={closeMenu} onHome={() => setGroundSystem(null)} sheet={groundSheet} sheetCovered={overlayOpen} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
 
       {!session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">

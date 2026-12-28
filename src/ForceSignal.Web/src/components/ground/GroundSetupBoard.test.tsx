@@ -90,4 +90,61 @@ describe('GroundSetupBoard', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+
+  describe('with an overlay over the sheet', () => {
+    const sheet = (covered: boolean, onClose = vi.fn()) => ({
+      title: 'Numbers',
+      onClose,
+      covered,
+      children: <input aria-label="Band" defaultValue="" />,
+    });
+
+    it('test_covered_01_escape_does_not_close_a_covered_sheet_but_does_when_uncovered', () => {
+      const onClose = vi.fn();
+      const { rerender } = render(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(true, onClose)} />);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).not.toHaveBeenCalled();
+      rerender(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(false, onClose)} />);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('test_covered_02_a_covered_sheet_is_hidden_and_inert_but_keeps_what_was_typed', () => {
+      const { rerender } = render(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(false)} />);
+      fireEvent.change(screen.getByLabelText('Band'), { target: { value: '17' } });
+      rerender(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(true)} />);
+      expect(screen.queryByRole('dialog', { name: 'Numbers' })).toBeNull();
+      const hidden = document.querySelector('[aria-label="Numbers"][role="dialog"]') as HTMLElement;
+      expect(hidden.getAttribute('aria-hidden')).toBe('true');
+      expect(hidden.hasAttribute('inert')).toBe(true);
+      expect((screen.getByLabelText('Band', { selector: 'input' }) as HTMLInputElement).value).toBe('17');
+      rerender(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(false)} />);
+      expect(screen.getByRole('dialog', { name: 'Numbers' }).hasAttribute('inert')).toBe(false);
+      expect((screen.getByLabelText('Band') as HTMLInputElement).value).toBe('17');
+    });
+
+    it('test_covered_03_focus_goes_to_back_when_the_overlay_leaves_it_on_the_page', () => {
+      const { rerender } = render(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(true)} />);
+      (document.activeElement as HTMLElement | null)?.blur();
+      rerender(<GroundSetupBoard title="Setup" cards={cards} sheet={sheet(false)} />);
+      expect(document.activeElement).toBe(screen.getByLabelText('Back to the board'));
+    });
+
+    it('test_covered_04_focus_stays_where_the_overlay_put_it_when_that_is_a_real_control', () => {
+      const { rerender } = render(
+        <>
+          <button type="button">Opener</button>
+          <GroundSetupBoard title="Setup" cards={cards} sheet={sheet(true)} />
+        </>,
+      );
+      screen.getByText('Opener').focus();
+      rerender(
+        <>
+          <button type="button">Opener</button>
+          <GroundSetupBoard title="Setup" cards={cards} sheet={sheet(false)} />
+        </>,
+      );
+      expect(document.activeElement).toBe(screen.getByText('Opener'));
+    });
+  });
 });

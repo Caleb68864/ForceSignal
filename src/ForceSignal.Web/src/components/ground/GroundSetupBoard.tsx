@@ -10,7 +10,13 @@ export type BoardCard = {
   openLabel?: string;
   onOpen?: () => void;
 };
-export type BoardSheet = { title: string; onClose: () => void; children: ReactNode };
+export type BoardSheet = {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** A menu or help overlay is over the sheet: keep its state, hide it from the page and ignore Escape. */
+  covered?: boolean;
+};
 
 export function GroundSetupBoard(props: {
   title: string;
@@ -29,18 +35,38 @@ export function GroundSetupBoard(props: {
     if (sheetOpen) backRef.current?.focus();
   }, [sheetOpen]);
 
+  const covered = props.sheet?.covered === true;
+  // When the menu over the sheet closes, focus belongs back in the sheet. The menu hands it back to
+  // the control that opened it; where that control cannot take focus (some phones do not focus a
+  // tapped button) focus would be left on the page behind, so the Back button takes it.
+  const wasCovered = useRef(false);
   useEffect(() => {
-    if (!props.sheet) return;
+    if (wasCovered.current && !covered) {
+      const active = document.activeElement;
+      if (!active || active === document.body) backRef.current?.focus();
+    }
+    wasCovered.current = covered;
+  }, [covered]);
+
+  useEffect(() => {
+    if (!props.sheet || covered) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose?.();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [props.sheet, onClose]);
+  }, [props.sheet, covered, onClose]);
 
   if (props.sheet) {
     return (
-      <section className="ground-sheet" role="dialog" aria-modal="true" aria-label={props.sheet.title}>
+      <section
+        className="ground-sheet"
+        role="dialog"
+        aria-modal={covered ? undefined : 'true'}
+        aria-hidden={covered ? 'true' : undefined}
+        inert={covered}
+        aria-label={props.sheet.title}
+      >
         <header className="ground-sheet-head">
           <button ref={backRef} type="button" aria-label="Back to the board" onClick={props.sheet.onClose}>
             Back to the board

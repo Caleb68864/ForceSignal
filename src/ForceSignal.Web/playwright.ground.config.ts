@@ -1,7 +1,8 @@
 // Browser checks for the ground screens, against a real API with both ground engines switched on
 // and the Vite dev server in front of it. Separate from playwright.config.ts, whose bench page needs
 // no API. No browser is downloaded: point CHROMIUM_PATH at an installed Chromium, or install one
-// with `npx playwright install chromium`.
+// with `npx playwright install chromium`. If the pinned build is missing but another Chromium is in the
+// Playwright cache, localChromium.ts uses that one and says so.
 //
 // The servers are started here unless something already answers on their ports (CI starts its own
 // pair; locally a running dev pair is reused). GROUND_API_PORT / GROUND_WEB_PORT move them.
@@ -10,6 +11,7 @@
 // budget (RateLimits:GameCreatesPerMinute). A dev server reused here keeps its own budget of ten a
 // minute, and a full run against it will meet 429s; that is the budget, not the app.
 import { defineConfig } from '@playwright/test';
+import { chromiumPath } from './localChromium.ts';
 
 const apiPort = process.env.GROUND_API_PORT ?? '8080';
 const webPort = process.env.GROUND_WEB_PORT ?? '6297';
@@ -21,7 +23,7 @@ export default defineConfig({
     baseURL: `http://localhost:${webPort}`,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
+    launchOptions: { executablePath: chromiumPath() },
   },
   webServer: [
     {
