@@ -11,9 +11,11 @@ import { chromium } from '@playwright/test';
 
 export function chromiumPath(): string | undefined {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  if (existsSync(chromium.executablePath())) return undefined;
-
   const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache', 'ms-playwright');
+  // Headless runs launch the headless shell build, which is a separate download from full Chromium.
+  const pinned = chromium.executablePath();
+  const revision = /chromium-(\d+)/.exec(pinned)?.[1];
+  if (existsSync(pinned) && revision && existsSync(join(cache, `chromium_headless_shell-${revision}`))) return undefined;
   if (!existsSync(cache)) return undefined;
   const builds = readdirSync(cache)
     .filter((name) => /^chromium-\d+$/.test(name))

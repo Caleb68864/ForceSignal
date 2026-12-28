@@ -125,7 +125,7 @@ Browser checks (`npm run e2e:ground` in `src/ForceSignal.Web`, which starts the 
 need a Chromium. Run `npx playwright install chromium` once, and again after any Playwright upgrade:
 the pinned build changes with the version, and a stale one fails every test at launch with
 "Executable doesn't exist". If the pinned build is missing but another Chromium sits in the
-Playwright cache, `localChromium.ts` uses it and prints a warning; `CHROMIUM_PATH` overrides both.
+Playwright cache, `localChromium.ts` (Linux cache layout only) uses it and prints a warning; `CHROMIUM_PATH` overrides both.
 
 ## Docker Readiness
 

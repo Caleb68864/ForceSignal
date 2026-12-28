@@ -122,4 +122,18 @@ describe('ground route wiring', () => {
     expect(window.location.hash).toBe('#/setup');
     expect(screen.queryByRole('dialog', { name: 'Numbers' })).toBeNull();
   });
+  it('test_14_a_save_finishing_while_the_menu_is_open_does_not_close_the_menu', async () => {
+    storedStar(); await openApp();
+    let finish: (snapshot: StarGruntSnapshot) => void = () => undefined;
+    saveStarProfile.mockReturnValue(new Promise<StarGruntSnapshot>((resolve) => { finish = resolve; }));
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    await screen.findByRole('dialog', { name: 'Numbers' });
+    fireEvent.click(await screen.findByText('Save numbers', { selector: 'button' }));
+    fireEvent.click(screen.getByLabelText('Game menu'));
+    await screen.findByRole('dialog', { name: 'Game menu' });
+    await act(async () => { finish(starSnapshot()); });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole('dialog', { name: 'Game menu' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/setup/menu');
+  });
 });
