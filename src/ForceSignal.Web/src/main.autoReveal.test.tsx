@@ -79,7 +79,7 @@ async function open(snapshot: MatchSnapshot, drafts: Record<string, typeof inven
   await waitFor(() => expect(screen.queryByText('Loading match…')).toBeNull());
   // Wait for the active screen's lazy content so React does not render it after the test ends.
   if (snapshot.battleOver) await screen.findByLabelText('Battle over');
-  else await screen.findByRole('navigation', { name: 'Battle views' });
+  else await screen.findByLabelText('Battle views', { selector: 'nav.play-tabs' });
   return async (next: MatchSnapshot) => {
     get.mockResolvedValueOnce(next);
     await act(async () => { hub.notify?.(next.matchId, next.version, 'test'); });

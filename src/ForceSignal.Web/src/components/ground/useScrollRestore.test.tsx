@@ -7,8 +7,8 @@ const frames: { id: number; callback: FrameRequestCallback }[] = [];
 let nextFrameId = 1;
 let scrollHeight = 1000;
 let innerHeight = 500;
-function Harness({ ready = true }: { ready?: boolean }) {
-  useScrollRestore('restore-test', ready);
+function Harness({ ready = true, storageKey = 'restore-test' }: { ready?: boolean; storageKey?: string }) {
+  useScrollRestore(storageKey, ready);
   return null;
 }
 
@@ -116,5 +116,54 @@ describe('useScrollRestore', () => {
     scrollHeight = 900;
     flushFrame();
     expect(window.sessionStorage.getItem('restore-test')).toBe('400');
+  });
+
+  it('test_08_keeps_recording_after_the_restore_when_ready_goes_away_and_comes_back', () => {
+    window.sessionStorage.setItem('restore-test', '200');
+    const { rerender } = render(<Harness />);
+    flushFrame();
+    rerender(<Harness ready={false} />);
+    rerender(<Harness />);
+    expect(window.scrollTo).toHaveBeenCalledOnce();
+    expect(frames).toHaveLength(0);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 345 });
+    act(() => window.dispatchEvent(new Event('scroll')));
+    expect(window.sessionStorage.getItem('restore-test')).toBe('345');
+  });
+
+  it('test_09_keeps_recording_when_nothing_was_saved_and_the_key_stays', () => {
+    const { rerender } = render(<Harness />);
+    rerender(<Harness ready={false} />);
+    rerender(<Harness />);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 90 });
+    act(() => window.dispatchEvent(new Event('scroll')));
+    expect(window.sessionStorage.getItem('restore-test')).toBe('90');
+  });
+
+  it('test_10_a_new_key_restores_its_own_position_and_records_under_it', () => {
+    window.sessionStorage.setItem('restore-test', '200');
+    window.sessionStorage.setItem('other-key', '300');
+    const { rerender } = render(<Harness />);
+    flushFrame();
+    rerender(<Harness storageKey="other-key" />);
+    flushFrame();
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 300);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 310 });
+    act(() => window.dispatchEvent(new Event('scroll')));
+    expect(window.sessionStorage.getItem('other-key')).toBe('310');
+    expect(window.sessionStorage.getItem('restore-test')).toBe('200');
+  });
+
+  it('test_11_a_restore_interrupted_by_ready_dropping_starts_again_when_ready_returns', () => {
+    window.sessionStorage.setItem('restore-test', '400');
+    scrollHeight = 700;
+    const { rerender } = render(<Harness />);
+    flushFrame();
+    rerender(<Harness ready={false} />);
+    expect(frames).toHaveLength(0);
+    rerender(<Harness />);
+    scrollHeight = 900;
+    flushFrame();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 400);
   });
 });

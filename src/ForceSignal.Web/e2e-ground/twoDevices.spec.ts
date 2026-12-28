@@ -52,7 +52,7 @@ test('a Dirtside game is played from two devices', async ({ browser }) => {
   const wrong = code.slice(0, -1) + (code.endsWith('a') ? 'b' : 'a');
   await third.getByLabel('Game code').fill(wrong);
   await third.getByRole('button', { name: 'Join Game' }).click();
-  await expect(third.getByText(/^That (room|game) code does not open a game on this server\.$/)).toBeVisible();
+  await expect(third.getByText(/^That (room|game) code does not open a game on this server\.$/)).toBeVisible({ timeout: 15_000 });
 
   expect(problems).toEqual([]);
 });

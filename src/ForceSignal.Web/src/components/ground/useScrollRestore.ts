@@ -4,12 +4,13 @@ export const maxRestoreFrames = 90;
 
 /** Puts a reloaded ground game back where the player was scrolled to. */
 export function useScrollRestore(key: string, ready: boolean) {
-  const restored = useRef(false);
+  // The key whose saved position has been dealt with (restored, cancelled by the player, or none to
+  // restore). A later run for the same key only records; a run for a new key restores again.
+  const restoredKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!ready) return undefined;
-    if (restored.current) return undefined;
-    restored.current = true;
+    const needsRestore = restoredKey.current !== key;
 
     let frame: number | null = null;
     let frames = 0;
@@ -34,6 +35,7 @@ export function useScrollRestore(key: string, ready: boolean) {
     const finish = (scroll: boolean, saved: number) => {
       if (finished) return;
       finished = true;
+      restoredKey.current = key;
       if (frame !== null) window.cancelAnimationFrame(frame);
       removeCancelListeners();
       if (scroll) window.scrollTo(0, saved);
@@ -44,7 +46,7 @@ export function useScrollRestore(key: string, ready: boolean) {
     const cancel = () => finish(false, 0);
     let saved = 0;
     try {
-      saved = Number(window.sessionStorage.getItem(key));
+      if (needsRestore) saved = Number(window.sessionStorage.getItem(key));
     } catch {
       // Storage can be blocked; the page then simply opens at the top.
     }
@@ -65,6 +67,7 @@ export function useScrollRestore(key: string, ready: boolean) {
       };
       frame = window.requestAnimationFrame(restore);
     } else {
+      restoredKey.current = key;
       recording = true;
       window.addEventListener('scroll', onScroll, { passive: true });
     }

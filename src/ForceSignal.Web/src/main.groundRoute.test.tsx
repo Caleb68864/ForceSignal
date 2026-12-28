@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirtsideSnapshot, GameHandle, StarGruntSnapshot } from './types.ts';
@@ -48,4 +48,48 @@ describe('ground route wiring', () => {
   it('test_06_dirtside_tables_and_chitpot_are_routes', async () => { storedDirt(); await openApp(); fireEvent.click(await screen.findByLabelText('Edit Die tables')); expect(await screen.findByRole('dialog', { name: 'Die tables' })).toBeTruthy(); expect(window.location.hash).toBe('#/setup/tables'); window.history.back(); await waitFor(() => expect(window.location.hash).toBe('#/setup')); fireEvent.click(await screen.findByLabelText('Edit Chit pot')); expect(await screen.findByRole('dialog', { name: 'Chit pot' })).toBeTruthy(); expect(window.location.hash).toBe('#/setup/chitpot'); });
   it('test_07_a_full_thrust_sheet_name_is_not_a_ground_route', async () => { storedDirt(); window.history.replaceState(null, '', '#/setup/fleet'); await openApp(); expect(await screen.findByRole('region', { name: 'Invented Dirtside Game' })).toBeTruthy(); await waitFor(() => expect(window.location.hash).toBe('#/setup')); });
   it('test_08_save_numbers_closes_the_sheet_and_the_hash_returns_to_setup', async () => { storedStar(); await openApp(); fireEvent.click(await screen.findByLabelText('Edit Numbers')); await screen.findByRole('dialog', { name: 'Numbers' }); fireEvent.click(await screen.findByText('Save numbers', { selector: 'button' })); await waitFor(() => expect(window.location.hash).toBe('#/setup')); });
+  it('test_09_menu_over_a_sheet_keeps_the_unsaved_input_and_returns_to_the_sheet', async () => {
+    storedStar(); await openApp();
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    const dialog = await screen.findByRole('dialog', { name: 'Numbers' });
+    const band = within(dialog).getByLabelText(/Band for D6 troops/) as HTMLInputElement;
+    fireEvent.change(band, { target: { value: '17' } });
+    expect(band.value).toBe('17');
+    fireEvent.click(screen.getByLabelText('Game menu'));
+    await screen.findByRole('dialog', { name: 'Game menu' });
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('17');
+    fireEvent.click(screen.getByLabelText('Close menu'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup/numbers'));
+    expect(screen.queryByRole('dialog', { name: 'Game menu' })).toBeNull();
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('17');
+    fireEvent.click(screen.getByLabelText('Back to the board'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    expect(screen.queryByRole('dialog', { name: 'Numbers' })).toBeNull();
+  });
+  it('test_10_help_over_a_sheet_keeps_the_unsaved_input_and_returns_to_the_sheet', async () => {
+    storedStar(); await openApp();
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    const dialog = await screen.findByRole('dialog', { name: 'Numbers' });
+    fireEvent.change(within(dialog).getByLabelText(/Band for D6 troops/), { target: { value: '23' } });
+    fireEvent.click(screen.getByLabelText('How to play'));
+    await waitFor(() => expect(window.location.hash).toBe('#/setup/help'));
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('23');
+    window.history.back();
+    await waitFor(() => expect(window.location.hash).toBe('#/setup/numbers'));
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('23');
+  });
+  it('test_11_escape_with_the_menu_over_a_sheet_closes_only_the_menu', async () => {
+    storedStar(); await openApp();
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    const dialog = await screen.findByRole('dialog', { name: 'Numbers' });
+    fireEvent.change(within(dialog).getByLabelText(/Band for D6 troops/), { target: { value: '31' } });
+    fireEvent.click(screen.getByLabelText('Game menu'));
+    await screen.findByRole('dialog', { name: 'Game menu' });
+    const goSpy = vi.spyOn(window.history, 'go');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Game menu' })).toBeNull());
+    await waitFor(() => expect(window.location.hash).toBe('#/setup/numbers'));
+    expect(goSpy).toHaveBeenCalledTimes(1);
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('31');
+  });
 });
