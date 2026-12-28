@@ -15,7 +15,15 @@ vi.mock('../../lib/groundLive.ts', () => ({
 vi.mock('../../lib/dirtsideApi.ts', () => ({
   ...Object.fromEntries(
     [
-      'joinByCode', 'join', 'endTurn', 'pass', 'beginActivation', 'endActivation', 'move', 'fire', 'endGame',
+      'joinByCode',
+      'join',
+      'endTurn',
+      'pass',
+      'beginActivation',
+      'endActivation',
+      'move',
+      'fire',
+      'endGame',
       'saveSnapshot',
     ].map((key) => [key, vi.fn()]),
   ),
@@ -68,8 +76,11 @@ describe('Dirtside sheet route wiring', () => {
     const onOpenSheet = vi.fn();
     await renderView({ sheet: null, onOpenSheet });
     for (const [label, name] of [
-      ['Edit Numbers', 'numbers'], ['Edit Die tables', 'tables'], ['Edit Chit pot', 'chitpot'],
-      ['Edit Forces', 'forces'], ['Edit This device', 'device'],
+      ['Edit Numbers', 'numbers'],
+      ['Edit Die tables', 'tables'],
+      ['Edit Chit pot', 'chitpot'],
+      ['Edit Forces', 'forces'],
+      ['Edit This device', 'device'],
     ]) {
       fireEvent.click(screen.getByLabelText(label));
       expect(onOpenSheet).toHaveBeenLastCalledWith(name);
@@ -88,7 +99,7 @@ describe('Dirtside sheet route wiring', () => {
     expect(onCloseSheet).toHaveBeenCalledOnce();
   });
 
-  it("test_05_controlled_an_unknown_sheet_name_shows_the_board", async () => {
+  it('test_05_controlled_an_unknown_sheet_name_shows_the_board', async () => {
     await renderView({ sheet: 'fleet' });
     expect(screen.getByText('Die tables', { selector: 'h3' })).toBeTruthy();
   });
@@ -110,9 +121,7 @@ describe('Dirtside sheet route wiring', () => {
         specials: [],
       }),
     );
-    await waitFor(() =>
-      expect((screen.getByLabelText('Number on the chit') as HTMLInputElement).value).toBe('37'),
-    );
+    await waitFor(() => expect((screen.getByLabelText('Number on the chit') as HTMLInputElement).value).toBe('37'));
   });
 
   it('test_08_typing_survives_a_snapshot_refresh', async () => {
@@ -120,9 +129,7 @@ describe('Dirtside sheet route wiring', () => {
     const props = { sheet: 'numbers', onCloseSheet };
     localStorage.setItem(dirtsideGameKey, JSON.stringify(handle));
     // This invented value verifies snapshot refresh handling; it is not a game rule.
-    api.readGame.mockResolvedValue(
-      snap({ fireControl: [], posture: [], signature: [], systemsDownRecoveryRoll: 37 }),
-    );
+    api.readGame.mockResolvedValue(snap({ fireControl: [], posture: [], signature: [], systemsDownRecoveryRoll: 37 }));
     const { rerender } = render(<DirtsideView {...props} />);
     await screen.findByText('Setting up');
     const input = screen.getByLabelText('Repair reaches');
@@ -134,7 +141,9 @@ describe('Dirtside sheet route wiring', () => {
     live.followChange?.(2);
     await waitFor(() => expect(api.readGame).toHaveBeenCalledTimes(2));
     rerender(<DirtsideView {...props} />);
-    await waitFor(() => expect((screen.getByLabelText('Repair reaches') as HTMLInputElement).value).toBe('typed value'));
+    await waitFor(() =>
+      expect((screen.getByLabelText('Repair reaches') as HTMLInputElement).value).toBe('typed value'),
+    );
   });
 
   it('test_09_escape_calls_onCloseSheet', async () => {

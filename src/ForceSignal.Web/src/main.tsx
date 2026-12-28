@@ -123,6 +123,26 @@ function App() {
   }, [snapshot]);
   const openSystem = systemFor(shell);
   const route = useHashRoute(screen, openSystem);
+  // Menu and Help replace the sheet's hash entry, but a ground setup sheet holds unsaved input in its
+  // view. Remember the sheet that was open when an overlay came up, keep it mounted underneath, and
+  // put its hash entry back when the overlay closes.
+  const overlayOpen = route.sheet === 'menu' || route.sheet === 'help';
+  const [previousSheet, setPreviousSheet] = useState<string | null>(route.sheet);
+  const [sheetUnderOverlay, setSheetUnderOverlay] = useState<string | null>(null);
+  if (previousSheet !== route.sheet) {
+    setPreviousSheet(route.sheet);
+    if (overlayOpen && previousSheet !== null && previousSheet !== 'menu' && previousSheet !== 'help') {
+      setSheetUnderOverlay(previousSheet);
+    }
+  }
+  const groundSheet = overlayOpen ? sheetUnderOverlay : (route.sheet ?? sheetUnderOverlay);
+  useEffect(() => {
+    if (sheetUnderOverlay === null || overlayOpen) return;
+    if (route.sheet === null && screen === 'setup' && (openSystem === 'stargrunt' || openSystem === 'dirtside')) {
+      route.openSheet(sheetUnderOverlay);
+    }
+    setSheetUnderOverlay(null);
+  }, [sheetUnderOverlay, overlayOpen, route, screen, openSystem]);
   const [damageUndo, setDamageUndo] = useState<{ shipId: string; shipName: string; before: DamageState } | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
@@ -1412,9 +1432,9 @@ function App() {
         />
       ) : null}
 
-      {openSystem === 'stargrunt' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={route.sheet === 'menu' || route.sheet === 'help' ? null : route.sheet} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
+      {openSystem === 'stargrunt' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><StarGruntView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={groundSheet} onOpenSheet={route.openSheet} onCloseSheet={overlayOpen ? undefined : route.closeSheet} /></Suspense> : null}
 
-      {openSystem === 'dirtside' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={route.sheet === 'menu' || route.sheet === 'help' ? null : route.sheet} onOpenSheet={route.openSheet} onCloseSheet={route.closeSheet} /></Suspense> : null}
+      {openSystem === 'dirtside' ? <Suspense fallback={<p className="constraint-line" role="status">Reopening your game...</p>}><DirtsideView onStatus={setGroundStatus} menuOpen={route.sheet === 'menu'} onCloseMenu={route.closeSheet} onHome={() => setGroundSystem(null)} sheet={groundSheet} onOpenSheet={route.openSheet} onCloseSheet={overlayOpen ? undefined : route.closeSheet} /></Suspense> : null}
 
       {!session && pendingRestore ? (
         <section className="panel seat-picker" aria-label="Claim a seat">

@@ -150,3 +150,39 @@ test('a ship row\'s actions sit on one line on a phone in Your force (second pla
   expect(tops[0]).toBe(tops[1]);
   expect(tops[1]).toBe(tops[2]);
 });
+
+// The ground views are lazy chunks, so a reload has to wait for the chunk as well as the game before
+// it can scroll. The chunk is held back here so a pass cannot come from one that arrived at once.
+// Assumption: the Vite dev server serves each lazy view as a module whose URL ends in the view's file
+// name (StarGruntView.tsx, DirtsideView.tsx), possibly with a ?t= query, which the pattern allows.
+for (const engine of ['StarGrunt', 'Dirtside'] as const) {
+  test(`${engine}: a reload comes back to the scroll position even when the lazy ground view is slow`, async ({ page }) => {
+    if (engine === 'StarGrunt') {
+      await setUpStarGrunt(page);
+      await page.getByRole('button', { name: 'Begin Turn', exact: true }).click();
+      await page.getByRole('button', { name: 'blue goes first', exact: true }).click();
+      await page.getByRole('button', { name: 'Activate Alpha Squad' }).click();
+      await expect(page.getByLabel('Alpha Squad activation')).toBeVisible();
+    } else {
+      await setUpDirtside(page);
+      await page.getByRole('button', { name: 'Begin Turn', exact: true }).click();
+      await page.getByRole('button', { name: 'blue Goes First', exact: true }).click();
+      await page.getByRole('button', { name: 'Activate Anvil' }).click();
+      await expect(page.getByLabel('Anvil activation')).toBeVisible();
+    }
+    const reach = await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return Math.round(window.scrollY); });
+    expect(reach).toBeGreaterThan(200);
+    await page.waitForTimeout(300);
+
+    let delayed = 0;
+    await page.route(/\/(StarGruntView|DirtsideView)[^/]*$/, async (route) => {
+      delayed += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await page.reload();
+    await expect(page.getByLabel(engine === 'StarGrunt' ? 'Alpha Squad activation' : 'Anvil activation')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 }).toBeGreaterThan(reach * 0.8);
+    expect(delayed).toBeGreaterThan(0);
+  });
+}

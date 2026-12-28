@@ -34,7 +34,7 @@ async function mount(snap = state(), asGuest = false) {
   await waitFor(() => expect(screen.getByTestId('next-step')).toBeTruthy());
   // The next-step bar exists before the stored session's snapshot request finishes.
   if (snap.phase === 'FleetSetup') await screen.findByLabelText('Setup board');
-  else await screen.findByRole('navigation', { name: 'Battle views' });
+  else await screen.findByLabelText('Battle views', { selector: 'nav.play-tabs' });
   return snap;
 }
 function unmount() { act(() => { for (const root of roots.splice(0)) root.unmount(); }); }
