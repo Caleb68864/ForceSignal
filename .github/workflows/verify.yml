@@ -58,6 +58,8 @@ jobs:
   # server rather than a built artifact, and a failure here means something different from a failed
   # unit test, so it is worth being able to see which one went red without reading a log.
   two-player:
+    # Same draft rule as verify: it also drives a browser, and a red run on a draft emails the owner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

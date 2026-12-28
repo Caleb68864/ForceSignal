@@ -58,6 +58,7 @@ import { GroundSidePicker } from './GroundSidePicker.tsx';
 import { useGroundSide } from './useGroundSide.ts';
 import { useGroundSheet } from './useGroundSheet.ts';
 import type { GroundSheetProps } from './useGroundSheet.ts';
+import type { MenuCloseOptions } from './GroundMenu.tsx';
 import { sideWords } from '../../lib/groundSide.ts';
 import { debriefFromDirtside, logExportName, logExportText } from './groundDebrief.ts';
 
@@ -91,7 +92,7 @@ export function DirtsideView({
 }: {
   onStatus?: (status: GroundStatus | null) => void;
   menuOpen?: boolean;
-  onCloseMenu?: () => void;
+  onCloseMenu?: (options?: MenuCloseOptions) => void;
   onHome?: () => void;
 } & GroundSheetProps = {}) {
   // The game this device started, kept across a refresh. Read back on mount below.
@@ -596,7 +597,7 @@ export function DirtsideView({
           if (onHome) onHome();
           else onCloseMenu?.();
         }}
-        onClose={() => onCloseMenu?.()}
+        onClose={(options) => onCloseMenu?.(options)}
       >
         <h3>Numbers</h3>
         <p className={snapshot.chitPot?.isBuiltInDefaultGuess ? 'constraint-line warning' : 'constraint-line'}>
@@ -1089,6 +1090,7 @@ export function DirtsideView({
                             ? 'Forces'
                             : 'Numbers',
                   onClose: closeSheet,
+                  covered: sheetProps.sheetCovered,
                   children: content,
                 }
               : null

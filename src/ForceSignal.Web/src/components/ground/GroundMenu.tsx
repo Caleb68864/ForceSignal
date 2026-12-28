@@ -1,6 +1,9 @@
 import type { ReactElement, ReactNode } from 'react';
 import { GameMenu } from '../GameMenu.tsx';
 
+/** `discardSheet`: the game is over, so a setup sheet that was open underneath should not come back. */
+export type MenuCloseOptions = { discardSheet?: boolean };
+
 export function GroundMenu(props: {
   roomCode: string | null;
   you: string;
@@ -10,7 +13,7 @@ export function GroundMenu(props: {
   onExportLog: () => void;
   onEndGame: () => void;
   onLeave: () => void;
-  onClose: () => void;
+  onClose: (options?: MenuCloseOptions) => void;
   children?: ReactNode;
 }): ReactElement {
   const actions = [
@@ -26,7 +29,7 @@ export function GroundMenu(props: {
       onClick: () => {
         if (window.confirm('End this game for everyone? Nothing more can be played in it.')) {
           props.onEndGame();
-          props.onClose();
+          props.onClose({ discardSheet: true });
         }
       },
     },
@@ -48,7 +51,7 @@ export function GroundMenu(props: {
   ];
 
   return (
-    <GameMenu roomCode={props.roomCode} you={props.you} actions={actions} onClose={props.onClose}>
+    <GameMenu roomCode={props.roomCode} you={props.you} actions={actions} onClose={() => props.onClose()}>
       {props.children}
     </GameMenu>
   );

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dirtsideGameKey } from '../../constants.ts';
 import { DirtsideView } from './DirtsideView.tsx';
@@ -149,6 +149,8 @@ describe('Dirtside sheet route wiring', () => {
   it('test_09_escape_calls_onCloseSheet', async () => {
     const onCloseSheet = vi.fn();
     await renderView({ sheet: 'tables', onCloseSheet });
+    // The view's keydown listener is a passive effect: let it attach before pressing the key.
+    await act(async () => {});
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onCloseSheet).toHaveBeenCalledOnce();
   });

@@ -4,6 +4,8 @@ export type GroundSheetProps = {
   sheet?: string | null;
   onOpenSheet?: (name: string) => void;
   onCloseSheet?: () => void;
+  /** A menu or help overlay is up over the sheet: keep it mounted but out of reach and out of the accessibility tree. */
+  sheetCovered?: boolean;
 };
 
 export function useGroundSheet<T extends string>(

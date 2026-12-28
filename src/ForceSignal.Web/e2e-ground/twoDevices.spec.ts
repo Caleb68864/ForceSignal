@@ -49,10 +49,13 @@ test('a Dirtside game is played from two devices', async ({ browser }) => {
   // A code with one character wrong opens nothing.
   const third = await (await browser.newContext()).newPage();
   await openEngine(third, 'Dirtside II');
-  const wrong = code.slice(0, -1) + (code.endsWith('a') ? 'b' : 'a');
+  // The server folds case, so the last letter must change to a different letter, not just a different
+  // case: a code ending in A (NOVA, DELTA, GAMMA, SIGMA, UMBRA, ZEBRA) turned into ...a opened the real game, and
+  // this check failed about one run in eleven.
+  const wrong = code.slice(0, -1) + (code.slice(-1).toLowerCase() === 'a' ? 'b' : 'a');
   await third.getByLabel('Game code').fill(wrong);
   await third.getByRole('button', { name: 'Join Game' }).click();
-  await expect(third.getByText(/^That (room|game) code does not open a game on this server\.$/)).toBeVisible({ timeout: 15_000 });
+  await expect(third.getByText(/^That (room|game) code does not open a game on this server\.$/)).toBeVisible();
 
   expect(problems).toEqual([]);
 });
