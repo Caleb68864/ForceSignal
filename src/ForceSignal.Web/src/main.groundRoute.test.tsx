@@ -78,4 +78,18 @@ describe('ground route wiring', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/setup/numbers'));
     expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('23');
   });
+  it('test_11_escape_with_the_menu_over_a_sheet_closes_only_the_menu', async () => {
+    storedStar(); await openApp();
+    fireEvent.click(await screen.findByLabelText('Edit Numbers'));
+    const dialog = await screen.findByRole('dialog', { name: 'Numbers' });
+    fireEvent.change(within(dialog).getByLabelText(/Band for D6 troops/), { target: { value: '31' } });
+    fireEvent.click(screen.getByLabelText('Game menu'));
+    await screen.findByRole('dialog', { name: 'Game menu' });
+    const goSpy = vi.spyOn(window.history, 'go');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Game menu' })).toBeNull());
+    await waitFor(() => expect(window.location.hash).toBe('#/setup/numbers'));
+    expect(goSpy).toHaveBeenCalledTimes(1);
+    expect((within(screen.getByRole('dialog', { name: 'Numbers' })).getByLabelText(/Band for D6 troops/) as HTMLInputElement).value).toBe('31');
+  });
 });
